@@ -28,7 +28,7 @@ async function main() {
   const certStore = new FnosStore(cfg.FNOS_CERT_INDEX, cfg.FNOS_SSL_DIR);
   const proxyLog = new ProxyLog(200);
   const internalToken = crypto.randomBytes(24).toString('hex');
-  const handler = createApp({ db, cfg, logger: log, internalToken, proxyLog });
+  const handler = createApp({ db, cfg, logger: log, internalToken, proxyLog, getProxy: () => proxy });
 
   let proxy;
   try {

@@ -446,17 +446,40 @@ function startProxy({ cfg, appHandler, internalToken, logger, proxyLog, getProxy
       throw err;
     }
 
-    // 4) 内置反向代理 HTTPS（可选，默认关闭）：启动失败只记录事件，不影响主服务
-    let settings = null;
-    try {
-      settings = typeof getProxySettings === 'function' ? getProxySettings() : null;
-    } catch (err) {
-      const msg = (err && err.message) || String(err);
-      log(`读取反向代理设置失败，未启动 HTTPS 入口：${msg}`);
-      recordEvent('warn', '读取反向代理设置失败，未启动 HTTPS 入口', msg);
+    // 4) 内置反向代理 HTTPS（可选，默认关闭）：支持进程内热重载，无需重启整个应用
+    //    这样在飞牛 fnOS 上修改设置不会打断系统对应用主进程的监管
+    function stopBuiltin() {
+      if (reloader) {
+        try { reloader.stop(); } catch (_) {}
+        reloader = null;
+      }
+      if (httpsServer) {
+        const idx = servers.indexOf(httpsServer);
+        if (idx >= 0) servers.splice(idx, 1);
+        try { httpsServer.closeAllConnections && httpsServer.closeAllConnections(); } catch (_) {}
+        try { httpsServer.close(); } catch (_) {}
+        httpsServer = null;
+      }
+      delete listening.https;
     }
 
-    if (settings && settings.proxy_enabled) {
+    // 按当前配置重新应用内置 HTTPS 监听；返回结果供总后台提示成功或失败原因
+    async function reloadBuiltin() {
+      stopBuiltin();
+      let settings = null;
+      try {
+        settings = typeof getProxySettings === 'function' ? getProxySettings() : null;
+      } catch (err) {
+        const msg = (err && err.message) || String(err);
+        log(`读取反向代理设置失败，未启动 HTTPS 入口：${msg}`);
+        recordEvent('warn', '读取反向代理设置失败，未启动 HTTPS 入口', msg);
+        return { ok: false, enabled: false, error: `读取反向代理设置失败：${msg}` };
+      }
+      if (!settings || !settings.proxy_enabled) {
+        log('内置反向代理：未启用');
+        recordEvent('ok', '内置反向代理已关闭', '按新设置停止 HTTPS 监听');
+        return { ok: true, enabled: false };
+      }
       const port = settings.proxy_port || cfg.HTTPS_PORT;
       const domain = String(settings.proxy_cert_domain || '').trim();
       let builtinReloader = null;
@@ -502,17 +525,25 @@ function startProxy({ cfg, appHandler, internalToken, logger, proxyLog, getProxy
           log(`内置反向代理监听中断：${msg}`);
           recordEvent('err', '内置反向代理监听中断', msg);
         });
+        return { ok: true, enabled: true, addr, port, domain };
       } catch (err) {
         const msg = (err && err.message) || String(err);
-        log(`内置反向代理启动失败：${msg}`);
-        recordEvent('err', '内置反向代理启动失败', msg);
+        const text = err && err.code === 'EADDRINUSE'
+          ? `${port} 端口已被占用，请更换 HTTPS 端口后重试`
+          : msg;
+        log(`内置反向代理启动失败：${text}`);
+        recordEvent('err', '内置反向代理启动失败', text);
         if (builtinReloader) { try { builtinReloader.stop(); } catch (_) {} }
         if (builtinServer) {
           try { builtinServer.closeAllConnections && builtinServer.closeAllConnections(); } catch (_) {}
           try { builtinServer.close(); } catch (_) {}
         }
+        return { ok: false, enabled: false, error: text };
       }
     }
+
+    // 启动时按已保存配置应用一次；失败只记录事件，不影响主服务
+    await reloadBuiltin();
 
     for (const srv of [upstream, httpServer, gatewayServer]) {
       if (!srv) continue;
@@ -534,7 +565,7 @@ function startProxy({ cfg, appHandler, internalToken, logger, proxyLog, getProxy
       }
     }
 
-    return { stop, upstreamPort, listening, reloader, httpsServer };
+    return { stop, upstreamPort, listening, reloadBuiltin, get reloader() { return reloader; }, get httpsServer() { return httpsServer; } };
   })();
 }
 

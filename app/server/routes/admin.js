@@ -75,7 +75,7 @@ function merchantView(m) {
   };
 }
 
-function register(router, { db, cfg, proxyLog }) {
+function register(router, { db, cfg, proxyLog, getProxy }) {
   function certStore() {
     return new FnosStore(cfg.FNOS_CERT_INDEX, cfg.FNOS_SSL_DIR);
   }
@@ -500,11 +500,23 @@ function register(router, { db, cfg, proxyLog }) {
     sendJson(res, 200, { items: proxyLog ? proxyLog.list(limit) : [] });
   });
 
-  router.post('/api/admin/restart', (req, res) => {
+  // 应用反向代理设置：在进程内热重载内置 HTTPS 监听，不重启整个应用进程
+  // （飞牛 fnOS 由应用中心监管主进程，自重启会被判定为「已停止」且不会自动启动）
+  router.post('/api/admin/restart', async (req, res) => {
     admin(req);
+    const proxy = typeof getProxy === 'function' ? getProxy() : null;
+    if (proxy && typeof proxy.reloadBuiltin === 'function') {
+      const result = await proxy.reloadBuiltin();
+      if (!result.ok) {
+        throw new HttpError(400, result.error || '应用反向代理设置失败，请检查端口与证书后重试。', { code: 'proxy_reload_failed' });
+      }
+      sendJson(res, 200, { ok: true, reloaded: true, enabled: !!result.enabled, addr: result.addr || '' });
+      return;
+    }
+    // 未挂接代理对象时的兜底（仅开发环境可能触发）
     const script = restartScript();
     if (!script) {
-      throw new HttpError(501, '当前环境无法自动重启，请手动停止并重新启动应用。', { code: 'restart_unavailable' });
+      throw new HttpError(501, '当前环境无法应用设置，请手动停止并重新启动应用。', { code: 'restart_unavailable' });
     }
     sendJson(res, 202, { ok: true, restarting: true });
     triggerRestart(script);

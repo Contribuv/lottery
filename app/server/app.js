@@ -77,12 +77,12 @@ function errorPage(title, message) {
 <body><main><h1>${htmlEscape(title)}</h1><p>${htmlEscape(message)}</p></main></body></html>`;
 }
 
-function createApp({ db, cfg, logger, internalToken, proxyLog }) {
+function createApp({ db, cfg, logger, internalToken, proxyLog, getProxy }) {
   const log = logger || (() => {});
   const router = makeRouter();
   joinRoutes.register(router, { db, cfg });
   merchantRoutes.register(router, { db, cfg });
-  adminRoutes.register(router, { db, cfg, proxyLog });
+  adminRoutes.register(router, { db, cfg, proxyLog, getProxy });
 
   const webDir = path.resolve(cfg.WEB_DIR);
 

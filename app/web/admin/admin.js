@@ -1705,7 +1705,7 @@
       </section>
       <section class="docs-section">
         <h4>方式二：启用内置反向代理</h4>
-        <p>勾选「启用内置反向代理」，在飞牛证书中选择一张由飞牛系统设置「证书管理」登记且可读的证书，设置 HTTPS 端口（默认 ${defaultPort}，不能与主服务端口 ${mainPort} 相同），保存后点击「重启应用生效」。</p>
+        <p>勾选「启用内置反向代理」，在飞牛证书中选择一张由飞牛系统设置「证书管理」登记且可读的证书，设置 HTTPS 端口（默认 ${defaultPort}，不能与主服务端口 ${mainPort} 相同），保存后点击「使设置生效」。</p>
         <ul class="docs-list">
           <li>启用后公网访问地址自动使用证书域名与 HTTPS 端口生成；端口为 443 时省略端口号，通配证书 <span class="mono">*.example.com</span> 使用裸域名。</li>
           <li>应用每 30 秒检查一次证书文件，续期或替换后自动热重载，无需重启。</li>
@@ -1854,7 +1854,7 @@
               </div>
               <div class="hint">选择飞牛证书后，使用证书域名与生效端口自动生成公网访问地址；端口为 443 时省略端口号。</div>
             </div>
-            <div class="callout" id="proxy-restart-tip">保存设置后需重启应用，内置反向代理才会按新配置监听或停止；证书续期后每 30 秒自动检测并热重载，无需重启。</div>
+            <div class="callout" id="proxy-restart-tip">保存设置后点击「使设置生效」，内置反向代理会立即按新配置监听或停止，无需重启应用；证书续期后每 30 秒自动检测并热重载。</div>
           </div>
         </section>
 
@@ -1906,7 +1906,7 @@
 
         <div class="https-actions">
           <button class="btn btn-primary" type="button" id="btn-save-proxy-foot">${U.icon('check', 14)}保存设置</button>
-          <button class="btn" type="button" id="btn-restart-proxy">${U.icon('refresh', 14)}重启应用生效</button>
+          <button class="btn" type="button" id="btn-restart-proxy">${U.icon('refresh', 14)}使设置生效</button>
         </div>
       </div>
     `;
@@ -2014,7 +2014,7 @@
       saveBtns.forEach((b) => busyBtn(b, '保存中…'));
       try {
         await api('PATCH', '/api/admin/settings', body);
-        toast(changed ? '反向代理设置已保存，重启应用后生效' : '设置已保存', 'ok');
+        toast(changed ? '反向代理设置已保存，点击「使设置生效」立即应用' : '设置已保存', 'ok');
         S.settings = null;
         rerenderKeepScroll();
       } catch (err) {
@@ -2089,21 +2089,23 @@
       btnRestart.addEventListener('click', async () => {
         if (seq !== S.seq) return;
         const ok = await confirmDialog({
-          title: '重启应用？',
-          message: '服务会短暂中断，内置反向代理会在重启后按新配置监听。',
-          okText: '立即重启',
+          title: '使设置生效？',
+          message: '内置反向代理会按当前设置立即监听或停止，无需重启应用，服务不会中断。',
+          okText: '立即生效',
           danger: false,
         });
         if (!ok || seq !== S.seq) return;
-        busyBtn(btnRestart, '正在重启…');
+        busyBtn(btnRestart, '正在应用…');
         try {
-          await api('POST', '/api/admin/restart');
-          toast('服务正在重启，完成后页面会自动刷新…', 'ok');
-          setTimeout(() => { try { location.reload(); } catch (_) {} }, 5000);
+          const res = await api('POST', '/api/admin/restart');
+          restoreBtn(btnRestart);
+          toast(res && res.enabled ? '设置已生效，内置反向代理已按新配置启动' : '设置已生效，内置反向代理已关闭', 'ok');
+          S.settings = null;
+          rerenderKeepScroll();
         } catch (err) {
           restoreBtn(btnRestart);
           if (err && (err.status === 401 || err.status === 403)) return;
-          toast((err && err.message) || '当前环境无法自动重启，请手动停止并重新启动应用。', 'err');
+          toast((err && err.message) || '应用设置失败，请检查端口与证书后重试。', 'err');
         }
       });
     }
@@ -2573,7 +2575,7 @@
               <li>先在飞牛系统设置「证书管理」中添加并应用证书，确认证书包含要访问的域名。</li>
               <li>打开左侧「反向代理」页，勾选「启用内置反向代理」。</li>
               <li>选择一张可读且未过期的飞牛证书，设置 HTTPS 端口（默认 ${defaultPort}，不能与主服务端口 ${mainPort} 相同）。</li>
-              <li>点击「保存设置」，再点「重启应用生效」。</li>
+              <li>点击「保存设置」，再点「使设置生效」。</li>
               <li>公网访问地址会自动生成为证书域名加 HTTPS 端口，分享链接也会跟着使用这个地址，无需手填。</li>
             </ol>
             <div class="callout"><b>证书自动续期：</b>应用每 30 秒检测一次飞牛证书文件，续期或替换后自动热重载，不需要重启。若提示无权读取私钥，请确认安装包的 <span class="mono">config/privilege</span> 已加入 <span class="mono">www-data</span> 组。</div>
