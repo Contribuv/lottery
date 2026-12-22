@@ -54,26 +54,27 @@ com.haozi.lottery/
 
 ## 打包
 
-用 `D:\fnos-signing` 的证书从干净目录构建：
+在本目录（应用包根目录）下执行，把 `fnpack` 加入 PATH，证书路径换成自己的：
 
 ```powershell
-$stage = 'C:\Users\65198\AppData\Local\Temp\opencode\fpk-sign-build'
+$key  = '<开发者私钥 developer.key 路径>'
+$cert = '<开发者证书 developer.crt 路径>'
+$src  = (Get-Location).Path
+$stage = Join-Path $env:TEMP 'fpk-sign-build'
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Path $stage | Out-Null
-Copy-Item -Recurse -Force 'E:\活动\fnnas\com.haozi.lottery' (Join-Path $stage 'com.haozi.lottery')
+Copy-Item -Recurse -Force $src (Join-Path $stage 'com.haozi.lottery')
 Push-Location $stage
-& 'C:\Users\65198\CodeBuddy\文件收集\fnpack.exe' build -d .\com.haozi.lottery `
-    --key D:\fnos-signing\developer.key --cert D:\fnos-signing\developer.crt
+fnpack build -d .\com.haozi.lottery --key $key --cert $cert
 Pop-Location
-Copy-Item -Force (Join-Path $stage 'com.haozi.lottery.fpk') 'E:\活动\fnnas\com.haozi.lottery.fpk'
+Copy-Item -Force (Join-Path $stage 'com.haozi.lottery.fpk') (Join-Path $src 'com.haozi.lottery.fpk')
 ```
 
 打包前过一遍语法：
 
 ```powershell
-Get-ChildItem E:\活动\fnnas\com.haozi.lottery\app\server,E:\活动\fnnas\com.haozi.lottery\app\web -Recurse -Filter *.js |
-  ForEach-Object { node --check $_.FullName }
-& 'C:\Program Files\Git\bin\bash.exe' -lc "for f in /e/活动/fnnas/com.haozi.lottery/cmd/*; do bash -n \"\$f\" || exit 1; done"
+Get-ChildItem app\server,app\web -Recurse -Filter *.js | ForEach-Object { node --check $_.FullName }
+bash -n cmd/*
 ```
 
 源码和签名包发在 https://github.com/Contribuv/lottery（`main` 分支与 `v1.0.0` Release）。
@@ -81,17 +82,17 @@ Get-ChildItem E:\活动\fnnas\com.haozi.lottery\app\server,E:\活动\fnnas\com.h
 ## 本地开发
 
 ```powershell
-cd E:\活动\fnnas\com.haozi.lottery\app\server
+cd app\server
 node index.js
 ```
 
 未设置 `TRIM_APPDEST` / `TRIM_PKGVAR` 时是开发模式：HTTP `http://127.0.0.1:16689`、HTTPS `https://127.0.0.1:16688`，总后台 `http://127.0.0.1:16689/app/com-haozi-lottery/admin/`，默认开启网关管理员模拟与短信调试；装到 fnOS 后这些开关全部关闭。
 
-回归测试在仓库根目录 `scripts/`：
+回归测试脚本在工作区上一级的 `scripts/` 目录：
 
 ```powershell
-node E:\活动\scripts\test-e2e.js
-node E:\活动\scripts\test-proxy-security.js
+node ..\..\scripts\test-e2e.js
+node ..\..\scripts\test-proxy-security.js
 ```
 
 ## 更新日志
