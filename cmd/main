@@ -139,31 +139,29 @@ load_runtime_config() {
     HTTPS_PORT="${HTTPS_PORT_VALUE:-16688}"
     HTTP_PORT="${HTTP_PORT_VALUE:-16689}"
     SITE_URL="${SITE_URL_VALUE:-}"
-    if [ -n "${wizard_https_port:-}" ]; then HTTPS_PORT="$wizard_https_port"; fi
     if [ -n "${wizard_http_port:-}" ]; then HTTP_PORT="$wizard_http_port"; fi
     if [ -n "${wizard_site_url:-}" ]; then SITE_URL="$wizard_site_url"; fi
-    if ! valid_port "$HTTPS_PORT"; then
-        CONFIG_ERROR="默认反向代理 HTTPS 端口配置无效（${HTTPS_PORT:-空}）：请填写 1024-65535 之间的纯数字端口"
-        HTTPS_PORT="16688"
-    elif ! valid_port "$HTTP_PORT"; then
+    if ! valid_port "$HTTP_PORT"; then
         CONFIG_ERROR="主服务 HTTP 端口配置无效（${HTTP_PORT:-空}）：请填写 1024-65535 之间的纯数字端口"
         HTTP_PORT="16689"
-    elif [ "${HTTPS_PORT}" = "${HTTP_PORT}" ]; then
-        CONFIG_ERROR="默认反向代理 HTTPS 端口与主服务 HTTP 端口不能相同（当前均为 ${HTTPS_PORT}），请修改端口配置后重试"
+    fi
+    if ! valid_port "$HTTPS_PORT"; then HTTPS_PORT="16688"; fi
+    # 默认反向代理 HTTPS 端口仅作为总后台开启内置反代时的默认值，不参与启动校验
+    # 若与主服务 HTTP 端口相同，改为一个不冲突的默认端口
+    if [ "$HTTPS_PORT" = "$HTTP_PORT" ]; then
+        HTTPS_PORT=16688
+        [ "$HTTPS_PORT" = "$HTTP_PORT" ] && HTTPS_PORT=16690
     fi
 }
 
 save_conf_from_wizard() {
     load_conf
-    local h="${wizard_https_port:-${HTTPS_PORT_VALUE:-16688}}"
+    local h="${HTTPS_PORT_VALUE:-16688}"
     local p="${wizard_http_port:-${HTTP_PORT_VALUE:-16689}}"
     local u="${SITE_URL_VALUE:-}"
-    if ! valid_port "$h" || ! valid_port "$p" || [ "$h" = "$p" ]; then
-        log "  ERROR: 端口配置无效（默认反向代理 HTTPS=${h} / 主服务 HTTP=${p}），需为 1024-65535 的整数且不能相同，未保存"
+    if ! valid_port "$p"; then
+        log "  ERROR: 主服务 HTTP 端口配置无效（${p}），需为 1024-65535 的整数，未保存"
         return 1
-    fi
-    if [ -n "${wizard_site_url+x}" ]; then
-        u="$wizard_site_url"
     fi
     # 去掉单引号，避免破坏 shell 配置语法
     u="$(printf '%s' "$u" | tr -d "'\\r\\n")"
@@ -269,9 +267,10 @@ kill_tree() {
 }
 
 # 按端口与进程归属精确识别并结束本应用残留进程（不会结束占用端口的其他程序）
+# 同时检查主服务 HTTP 端口与内置反向代理实际监听的端口（禁用反代时仅 HTTP 端口）
 kill_port_app_processes() {
     local sig="${1:-9}" port p
-    for port in "$HTTPS_PORT" "$HTTP_PORT"; do
+    for port in "$HTTP_PORT" "$HTTPS_PORT"; do
         for p in $(listening_pids_for_port "$port"); do
             if is_app_process "$p"; then
                 kill "-${sig}" "$p" 2>/dev/null || true
@@ -281,16 +280,13 @@ kill_port_app_processes() {
     done
 }
 
-# 启动前检测配置端口是否被其他程序占用；占用时给出端口、占用进程与处理建议
+# 启动前检测主服务 HTTP 端口是否被其他程序占用；内置反向代理 HTTPS 端口不在此处强制检测
+# （默认仅在总后台启用内置反代后才监听，届时由 Node 层报告占用并给出明确提示）
 check_ports_available() {
-    local port role desc
-    for port in "$HTTPS_PORT" "$HTTP_PORT"; do
-        port_busy "$port" || continue
-        desc="$(port_owner_desc "$port")"
-        if [ "$port" = "$HTTPS_PORT" ]; then role="默认反向代理 HTTPS"; else role="主服务 HTTP"; fi
-        fatal "端口被占用：${role} 端口 ${port} 已被其他程序占用${desc:+（占用进程：${desc}）}。请停止占用该端口的程序，或在应用设置中修改端口后重试"
-    done
-    return 0
+    local desc
+    port_busy "$HTTP_PORT" || return 0
+    desc="$(port_owner_desc "$HTTP_PORT")"
+    fatal "端口被占用：主服务 HTTP 端口 ${HTTP_PORT} 已被其他程序占用${desc:+（占用进程：${desc}）}。请停止占用该端口的程序，或在应用设置中修改端口后重试"
 }
 
 stop_processes() {

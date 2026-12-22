@@ -82,42 +82,32 @@ is_app_process() {
     return 1
 }
 
-# 读取已有配置作为缺省值；向导传入的端口优先
-HTTPS_PORT_VALUE="16688"
+# 读取已有配置作为缺省值；向导传入的主服务 HTTP 端口优先
 HTTP_PORT_VALUE="16689"
-SITE_URL_VALUE=""
 if [ -f "$CONF_FILE" ]; then
     # shellcheck disable=SC1090
     . "$CONF_FILE" 2>/dev/null || true
 fi
 
-H="${wizard_https_port:-${HTTPS_PORT_VALUE:-16688}}"
 P="${wizard_http_port:-${HTTP_PORT_VALUE:-16689}}"
 
-valid_port "$H" || fail_install "安装已取消：HTTPS 端口无效（${H:-空}）。请填写 1024-65535 之间的整数端口（不能以 0 开头）后重新安装。"
-valid_port "$P" || fail_install "安装已取消：HTTP 端口无效（${P:-空}）。请填写 1024-65535 之间的整数端口（不能以 0 开头）后重新安装。"
-[ "$H" != "$P" ] || fail_install "安装已取消：HTTPS 端口与 HTTP 端口不能相同（当前均为 ${H}）。请修改端口后重新安装。"
-log_install "  访问端口：HTTPS=${H} / HTTP=${P}"
+valid_port "$P" || fail_install "安装已取消：主服务 HTTP 端口无效（${P:-空}）。请填写 1024-65535 之间的整数端口（不能以 0 开头）后重新安装。"
+log_install "  主服务 HTTP 端口：${P}（HTTPS 端口与对外访问地址可在安装后于总后台「反向代理」页设置）"
 
-# 清理占用目标端口的本应用残留进程（按进程归属识别，不影响其他程序）
-for _port in "$H" "$P"; do
-    for p in $(listening_pids_for_port "$_port"); do
-        if is_app_process "$p"; then
-            kill -9 "$p" 2>/dev/null && log_install "  清理本应用残留进程 PID=${p}（端口 ${_port}）"
-        fi
-    done
+# 清理占用主服务 HTTP 端口的本应用残留进程（按进程归属识别，不影响其他程序）
+for p in $(listening_pids_for_port "$P"); do
+    if is_app_process "$p"; then
+        kill -9 "$p" 2>/dev/null && log_install "  清理本应用残留进程 PID=${p}（端口 ${P}）"
+    fi
 done
 sleep 0.2 2>/dev/null || true
 
-# 检测端口是否被其他程序占用
-for _port in "$H" "$P"; do
-    if port_busy "$_port"; then
-        _desc="$(port_owner_desc "$_port")"
-        if [ "$_port" = "$H" ]; then _role="HTTPS"; else _role="HTTP"; fi
-        fail_install "安装已取消：${_role} 端口 ${_port} 已被其他程序占用${_desc:+（占用进程：${_desc}）}。请先停止占用该端口的程序，或返回上一步更换端口后重新安装。"
-    fi
-done
-log_install "  端口占用检测通过：${H} / ${P} 可用"
+# 检测主服务 HTTP 端口是否被其他程序占用
+if port_busy "$P"; then
+    _desc="$(port_owner_desc "$P")"
+    fail_install "安装已取消：主服务 HTTP 端口 ${P} 已被其他程序占用${_desc:+（占用进程：${_desc}）}。请先停止占用该端口的程序，或返回上一步更换端口后重新安装。"
+fi
+log_install "  端口占用检测通过：主服务 HTTP ${P} 可用"
 
 DB_PATH="${DATA_DIR}/huodong.db"
 if [ -f "$DB_PATH" ]; then

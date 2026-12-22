@@ -89,40 +89,29 @@ if [ -f "$CONF_FILE" ]; then
     . "$CONF_FILE" 2>/dev/null || true
 fi
 
-H="${wizard_https_port:-${HTTPS_PORT_VALUE:-16688}}"
 P="${wizard_http_port:-${HTTP_PORT_VALUE:-16689}}"
 U="${SITE_URL_VALUE:-}"
-valid_port "$H" || fail_install "默认反向代理 HTTPS 端口配置无效（${H:-空}）：需为 1024-65535 之间的整数端口，请重新安装并修改端口。"
 valid_port "$P" || fail_install "主服务 HTTP 端口配置无效（${P:-空}）：需为 1024-65535 之间的整数端口，请重新安装并修改端口。"
-[ "$H" != "$P" ] || fail_install "默认反向代理 HTTPS 端口与主服务 HTTP 端口不能相同（当前均为 ${H}），请重新安装并修改端口。"
-if [ -n "${wizard_site_url+x}" ]; then
-    U="$wizard_site_url"
-fi
 U="$(printf '%s' "$U" | tr -d "'\\r\\n")"
 
-# 幂等写入配置（保留用户选择的端口与对外访问地址）
-printf "HTTPS_PORT_VALUE='%s'\nHTTP_PORT_VALUE='%s'\nSITE_URL_VALUE='%s'\n" "$H" "$P" "$U" > "$CONF_FILE"
+# 幂等写入配置（仅保存主服务 HTTP 端口与已有对外访问地址；HTTPS 端口由总后台「反向代理」页设置）
+printf "HTTPS_PORT_VALUE='%s'\nHTTP_PORT_VALUE='%s'\nSITE_URL_VALUE='%s'\n" "${HTTPS_PORT_VALUE:-16688}" "$P" "$U" > "$CONF_FILE"
 chmod 644 "$CONF_FILE" 2>/dev/null || true
-log_install "  已保存端口配置：默认反向代理 HTTPS=${H} / 主服务 HTTP=${P}"
+log_install "  已保存配置：主服务 HTTP=${P}（默认反向代理 HTTPS=${HTTPS_PORT_VALUE:-16688}，安装后可在总后台修改）"
 if [ -n "$U" ]; then log_install "  对外访问地址：${U}"; fi
 
-# 清理占用目标端口的本应用残留进程，再检测是否被其他程序占用
-for _port in "$H" "$P"; do
-    for p in $(listening_pids_for_port "$_port"); do
-        if is_app_process "$p"; then
-            kill -9 "$p" 2>/dev/null && log_install "  清理本应用残留进程 PID=${p}（端口 ${_port}）"
-        fi
-    done
-done
-sleep 0.2 2>/dev/null || true
-for _port in "$H" "$P"; do
-    if port_busy "$_port"; then
-        _desc="$(port_owner_desc "$_port")"
-        if [ "$_port" = "$H" ]; then _role="默认反向代理 HTTPS"; else _role="主服务 HTTP"; fi
-        fail_install "安装已取消：${_role} 端口 ${_port} 已被其他程序占用${_desc:+（占用进程：${_desc}）}。请先停止占用该端口的程序，或重新安装并更换端口。"
+# 清理占用主服务 HTTP 端口的本应用残留进程，再检测是否被其他程序占用
+for p in $(listening_pids_for_port "$P"); do
+    if is_app_process "$p"; then
+        kill -9 "$p" 2>/dev/null && log_install "  清理本应用残留进程 PID=${p}（端口 ${P}）"
     fi
 done
-log_install "  端口占用检测通过：${H} / ${P} 可用"
+sleep 0.2 2>/dev/null || true
+if port_busy "$P"; then
+    _desc="$(port_owner_desc "$P")"
+    fail_install "安装已取消：主服务 HTTP 端口 ${P} 已被其他程序占用${_desc:+（占用进程：${_desc}）}。请先停止占用该端口的程序，或重新安装并更换端口。"
+fi
+log_install "  端口占用检测通过：主服务 HTTP ${P} 可用"
 
 # 数据目录交给应用用户（huodong_user，若不存在则保持原状由启动脚本按回退用户处理）
 if id huodong_user >/dev/null 2>&1; then

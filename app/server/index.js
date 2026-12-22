@@ -20,11 +20,6 @@ function log(msg) {
 async function main() {
   log(`抽奖活动 v${cfg.VERSION} 启动中（Node ${process.version}，${cfg.IS_FNOS ? '飞牛 fnOS' : '开发模式'}）`);
 
-  if (cfg.HTTPS_PORT === cfg.HTTP_PORT) {
-    log(`启动失败：默认反向代理 HTTPS 端口与主服务 HTTP 端口不能相同（当前均为 ${cfg.HTTPS_PORT}），请修改端口配置后重试`);
-    process.exit(1);
-  }
-
   const db = openDb(cfg.DB_PATH);
   try {
     const cleaned = cleanupOrphanUploads(db, cfg);

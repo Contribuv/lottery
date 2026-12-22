@@ -22,8 +22,16 @@ mkdir -p "$VAR_DIR/logs" "$VAR_DIR/backups" "$DATA_DIR/backups" 2>/dev/null || t
 LOG="${VAR_DIR}/logs/upgrade.log"
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] === UPGRADE INIT ===" >> "$LOG"
 
+# 读取已保存的主服务 HTTP 端口（升级向导仅提供 wizard_http_port）
+CONF_FILE="${VAR_DIR}/app.conf"
+HTTP_PORT_VALUE="16689"
+if [ -f "$CONF_FILE" ]; then
+    # shellcheck disable=SC1090
+    . "$CONF_FILE" 2>/dev/null || true
+fi
+
 # 清理占用端口的本应用残留进程（避免升级后 checkport 判定仍在运行而不启动）
-for _port in "${wizard_https_port:-16688}" "${wizard_http_port:-16689}"; do
+for _port in "${wizard_http_port:-${HTTP_PORT_VALUE:-16689}}" "${HTTP_PORT_VALUE:-16689}"; do
     for p in $(ss -tlnp 2>/dev/null | grep -E "[:.]${_port}[[:space:]]" | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u); do
         cwd="$(readlink -f "/proc/${p}/cwd" 2>/dev/null || true)"
         if [ -n "$cwd" ] && [ "$cwd" = "$APP_SERVER_REAL" ]; then

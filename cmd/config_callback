@@ -32,19 +32,16 @@ valid_port() {
     [ "$1" -ge 1 ] && [ "$1" -le 65535 ]
 }
 
-H="${wizard_https_port:-${HTTPS_PORT_VALUE:-16688}}"
+H="${HTTPS_PORT_VALUE:-16688}"
 P="${wizard_http_port:-${HTTP_PORT_VALUE:-16689}}"
 U="${SITE_URL_VALUE:-}"
 valid_port "$H" || H="16688"
 valid_port "$P" || P="16689"
-if [ -n "${wizard_site_url+x}" ]; then
-    U="$wizard_site_url"
-fi
 U="$(printf '%s' "$U" | tr -d "'\\r\\n")"
 
 printf "HTTPS_PORT_VALUE='%s'\nHTTP_PORT_VALUE='%s'\nSITE_URL_VALUE='%s'\n" "$H" "$P" "$U" > "$CONF_FILE"
 chmod 644 "$CONF_FILE" 2>/dev/null || true
-echo "  已更新端口配置：HTTPS=${H} / HTTP=${P}" >> "$LOG"
+echo "  已更新端口配置：主服务 HTTP=${P} / 默认反向代理 HTTPS=${H}" >> "$LOG"
 
 # 停止正在运行的旧进程，使新配置在下次启动时生效
 PID_FILE="${DATA_DIR}/server.pid"
