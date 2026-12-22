@@ -15,7 +15,7 @@ SELF_PATH="$(readlink -f "$0" 2>/dev/null || echo "$0")"
 APP_DEST="${TRIM_APPDEST:-$(cd "${SELF_DIR}/.." && pwd)/target}"
 APP_SERVER_DIR="${APP_DEST}/server"
 APP_SERVER_REAL="$(readlink -f "${APP_SERVER_DIR}" 2>/dev/null || echo "${APP_SERVER_DIR}")"
-GATEWAY_PREFIX="/app/com.haozi.lottery"
+GATEWAY_PREFIX="/app/com-haozi-lottery"
 
 # 运行目录（配置、日志、备份）
 if [ -n "${TRIM_PKGVAR:-}" ]; then
@@ -317,19 +317,23 @@ stop_processes() {
     kill_port_app_processes 15
     sleep 0.5
     kill_port_app_processes 9
-    # 4) 清理统一网关 Socket 文件
+    # 4) 清理统一网关 Socket 文件（官方文档：Socket 位于 ${TRIM_APPDEST}/app.sock）
+    rm -f "${TRIM_APPDEST:-${APP_DEST}}/app.sock" 2>/dev/null || true
     rm -f "/var/apps/com.haozi.lottery/target/app.sock" 2>/dev/null || true
-    rm -f "${APP_DEST}/target/app.sock" 2>/dev/null || true
+    rm -f "${APP_DEST}/app.sock" 2>/dev/null || true
     if [ -n "${UNIX_SOCKET:-}" ] && [ "${UNIX_SOCKET#/}" != "$UNIX_SOCKET" ]; then
         rm -f "$UNIX_SOCKET" 2>/dev/null || true
     fi
     return 0
 }
 
-# 解析统一网关 Socket 路径：UNIX_SOCKET（绝对路径或文件名）> /var/apps/<app>/target/app.sock > ${APP_DEST}/target/app.sock
+# 解析统一网关 Socket 路径（按官方文档）：
+#   - gatewaySocket 只写文件名 app.sock，Socket 位于已安装应用的 target 目录（${TRIM_APPDEST}）
+#   - 飞牛网关固定转发到 /var/apps/{appname}/target/app.sock
+#   - 优先使用系统提供的 UNIX_SOCKET 绝对路径，否则优先 ${TRIM_APPDEST}/app.sock
 resolve_gateway_socket() {
     local sock=""
-    local default_dir="/var/apps/com.haozi.lottery/target"
+    local target_dir="${TRIM_APPDEST:-${APP_DEST}}"
     if [ -n "${UNIX_SOCKET:-}" ]; then
         case "$UNIX_SOCKET" in
             /*)
@@ -337,23 +341,24 @@ resolve_gateway_socket() {
                 mkdir -p "$(dirname "$sock")" 2>/dev/null || true
                 ;;
             *)
-                mkdir -p "$default_dir" 2>/dev/null || true
-                if [ -d "$default_dir" ] && [ -w "$default_dir" ]; then
-                    sock="${default_dir}/${UNIX_SOCKET}"
+                mkdir -p "$target_dir" 2>/dev/null || true
+                if [ -d "$target_dir" ] && [ -w "$target_dir" ]; then
+                    sock="${target_dir}/${UNIX_SOCKET}"
                 fi
                 ;;
         esac
     fi
     if [ -z "$sock" ]; then
-        mkdir -p "$default_dir" 2>/dev/null || true
-        if [ -d "$default_dir" ] && [ -w "$default_dir" ]; then
-            sock="${default_dir}/app.sock"
+        mkdir -p "$target_dir" 2>/dev/null || true
+        if [ -d "$target_dir" ] && [ -w "$target_dir" ]; then
+            sock="${target_dir}/app.sock"
         fi
     fi
     if [ -z "$sock" ]; then
-        mkdir -p "${APP_DEST}/target" 2>/dev/null || true
-        if [ -d "${APP_DEST}/target" ] && [ -w "${APP_DEST}/target" ]; then
-            sock="${APP_DEST}/target/app.sock"
+        local default_dir="/var/apps/com.haozi.lottery/target"
+        mkdir -p "$default_dir" 2>/dev/null || true
+        if [ -d "$default_dir" ] && [ -w "$default_dir" ]; then
+            sock="${default_dir}/app.sock"
         fi
     fi
     echo "$sock"

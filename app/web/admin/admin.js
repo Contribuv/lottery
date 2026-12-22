@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const P = '/app/com.haozi.lottery';
+  const P = '/app/com-haozi-lottery';
   const WECHAT_ID = 'HaoGG0824';
   const WELCOME_KEY = 'niu_admin_welcome_v1';
   const U = window.NiuUI;
@@ -1720,7 +1720,7 @@
           <div class="code-head"><span>Nginx 示例（将 nas.example.com 替换为实际域名）</span><button class="btn btn-ghost btn-sm" type="button" data-copy-code>${U.icon('copy', 13)}复制</button></div>
           <pre>${esc(nginxConf)}</pre>
         </div>
-        <div class="callout warn">总后台仅通过飞牛统一网关访问，请勿将 <span class="mono">/app/com.haozi.lottery/admin/</span> 直接暴露到公网，并建议在外部代理层限制访问来源。</div>
+        <div class="callout warn">总后台仅通过飞牛统一网关访问，请勿将 <span class="mono">/app/com-haozi-lottery/admin/</span> 直接暴露到公网，并建议在外部代理层限制访问来源。</div>
       </section>
     </div>`;
     body.addEventListener('click', (e) => {

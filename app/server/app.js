@@ -256,7 +256,7 @@ function createApp({ db, cfg, logger, internalToken, proxyLog }) {
     }
     if (pathname.includes('\0') || pathname.includes('\\')) throw new HttpError(400, '路径格式错误');
 
-    // 网关路径保留 /app/com.haozi.lottery 前缀，这里解析出应用内子路径
+    // 网关路径保留 /app/com-haozi-lottery 前缀，这里解析出应用内子路径
     let sub;
     if (req.niu.via === 'gateway') {
       if (pathname === cfg.GATEWAY_PREFIX) sub = '/';
@@ -275,7 +275,7 @@ function createApp({ db, cfg, logger, internalToken, proxyLog }) {
       return;
     }
 
-    // 奖品图片：上传目录（管理后台通过网关访问时需带 /app/com.haozi.lottery 前缀）
+    // 奖品图片：上传目录（管理后台通过网关访问时需带 /app/com-haozi-lottery 前缀）
     if (sub.startsWith('/uploads/prizes/')) {
       await serveUpload(req, res, sub.slice('/uploads/prizes/'.length));
       return;

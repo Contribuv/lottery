@@ -10,7 +10,7 @@ const APP_DIR = path.resolve(__dirname, '..'); // 应用目录（含 server/、w
 const WEB_DIR = path.join(APP_DIR, 'web');
 const VERSION = '1.0.0';
 const APP_NAME = 'com.haozi.lottery';
-const GATEWAY_PREFIX = '/app/com.haozi.lottery';
+const GATEWAY_PREFIX = '/app/com-haozi-lottery';
 
 function boolEnv(name, def) {
   const v = process.env[name];

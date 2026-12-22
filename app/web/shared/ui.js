@@ -40,7 +40,7 @@
     pending_claim: '待线下发放',
     shipped: '已发放',
   };
-  const APP_PREFIX = '/app/com.haozi.lottery';
+  const APP_PREFIX = '/app/com-haozi-lottery';
   const PRIZE_IMAGE_RX = /^\/uploads\/prizes\/[A-Za-z0-9_-]{8,80}\.(png|jpg|jpeg|webp)$/;
 
   // 奖品图片地址：总后台通过统一网关访问时需带应用前缀，其余页面使用根路径

@@ -7,8 +7,8 @@
             "type": "iframe",
             "protocol": "",
             "gatewaySocket": "app.sock",
-            "gatewayPrefix": "/app/com.haozi.lottery",
-            "url": "/app/com.haozi.lottery/admin/",
+            "gatewayPrefix": "/app/com-haozi-lottery",
+            "url": "/app/com-haozi-lottery/admin/",
             "allUsers": false
         }
     }
