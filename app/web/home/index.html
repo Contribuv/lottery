@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101828">
+  <title>抽奖活动 · 年会抽奖与线下活动抽奖</title>
+  <meta name="description" content="抽奖活动：大转盘、刮刮奖、摇一摇、倒计时开奖，支持预录名单、自定义奖品图片与大屏投影；中奖后可快递邮寄或线下当面领取。">
+  <link rel="icon" href="/static/shared/favicon.png" type="image/png">
+  <link rel="stylesheet" href="/static/shared/base.css">
+  <link rel="stylesheet" href="/static/home/home.css">
+  <script src="/static/shared/theme.js"></script>
+</head>
+<body class="home">
+  <header class="home-nav">
+    <div class="home-nav-inner">
+      <a class="brand" href="/" aria-label="抽奖活动首页">
+        <img class="app-logo" src="/static/shared/app-icon.png" srcset="/static/shared/app-icon.png 1x, /static/shared/app-icon-192.png 2x" alt="" width="34" height="34" decoding="async">
+        <span class="brand-name">抽奖活动</span>
+      </a>
+      <nav class="home-links" aria-label="首页导航">
+        <a href="#types">玩法</a>
+        <a href="#flow">使用流程</a>
+        <button class="btn btn-ghost btn-sm home-theme-btn" type="button" data-theme-trigger title="外观设置" aria-label="外观设置">
+          <span class="ico" data-icon="palette"></span><span class="btn-label">外观</span>
+        </button>
+        <a class="btn btn-ghost btn-sm" href="/m/">活动后台</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <h1>现场抽奖，<br>从创建活动到中奖发放</h1>
+        <p class="hero-desc">支持大转盘、刮刮奖、摇一摇与倒计时开奖。参与者扫码填写姓名和手机号即可加入；中奖后按活动设置的发放方式填写收货地址（快递邮寄）或凭中奖记录线下当面领取，主办方在后台统一发放并支持导出名单。</p>
+
+        <form class="code-box" id="code-form" autocomplete="off" novalidate>
+          <label class="code-label" for="code-input">输入活动码进入</label>
+          <div class="code-row">
+            <input class="input code-input" id="code-input" name="code" maxlength="16" placeholder="例如：FWFS2UNL" aria-label="活动码" spellcheck="false" autocapitalize="characters">
+            <button class="btn btn-primary btn-lg" type="submit">进入活动</button>
+          </div>
+        </form>
+        <p class="hero-note">飞牛 fnOS 应用 · 私有部署。没有活动码？扫描主办方分享的二维码，或直接打开活动链接即可参与。</p>
+      </div>
+
+      <div class="hero-preview" aria-hidden="true">
+        <div class="preview-back"></div>
+        <div class="preview-card">
+          <div class="preview-bar">
+            <span class="preview-dots"><i></i><i></i><i></i></span>
+            <span class="preview-url">/j/FWFS2UNL</span>
+          </div>
+          <div class="preview-body">
+            <div class="preview-title">2026 年会抽奖</div>
+            <div class="preview-sub">感谢一路同行，好运等你来拿</div>
+            <div class="preview-meta">
+              <span class="preview-kicker">现场摇一摇</span>
+              <span class="preview-state">进行中</span>
+            </div>
+            <div class="preview-stage">
+              <span class="preview-glyph"><span class="ico" data-icon="shake" data-size="34"></span></span>
+              <span class="preview-hint">拿起手机摇一摇</span>
+            </div>
+            <div class="preview-stats">
+              <div><b>128</b><span>已参与</span></div>
+              <div><b>16</b><span>已中奖</span></div>
+              <div><b>3</b><span>剩余奖品</span></div>
+            </div>
+            <div class="preview-prizes">
+              <span class="preview-prizes-label">奖品</span>
+              <span class="prize-badge has-ico" role="img" aria-label="头戴耳机"><span class="ico" data-icon="headphone"></span></span>
+              <span class="prize-badge has-ico" role="img" aria-label="茶叶"><span class="ico" data-icon="tea"></span></span>
+              <span class="prize-badge has-ico" role="img" aria-label="玩偶"><span class="ico" data-icon="bear"></span></span>
+              <span class="prize-badge has-ico" role="img" aria-label="奖券"><span class="ico" data-icon="ticket"></span></span>
+              <span class="preview-more">共 4 项</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="home-section" id="types" aria-labelledby="types-title">
+      <div class="section-head">
+        <h2 id="types-title">四种玩法</h2>
+        <p>创建活动时选择玩法与参与方式，奖品、库存和权重在活动后台配置。</p>
+      </div>
+      <div class="type-grid">
+        <article class="type-card">
+          <span class="type-ico"><span class="ico" data-icon="wheel" data-size="22"></span></span>
+          <h3>大转盘</h3>
+          <p>点击抽奖，转盘转动后停下并显示结果。奖品扇区按权重设置，现场投屏也清楚。</p>
+        </article>
+        <article class="type-card">
+          <span class="type-ico"><span class="ico" data-icon="ticket" data-size="22"></span></span>
+          <h3>刮刮奖</h3>
+          <p>在涂层上滑动刮开，直接看到是否中奖。适合手机端参与，也支持预录名单。</p>
+        </article>
+        <article class="type-card">
+          <span class="type-ico"><span class="ico" data-icon="shake" data-size="22"></span></span>
+          <h3>摇一摇</h3>
+          <p>现场摇动手机或点击按钮触发抽奖，每人一次机会，适合聚会和年会现场。</p>
+        </article>
+        <article class="type-card">
+          <span class="type-ico"><span class="ico" data-icon="clock" data-size="22"></span></span>
+          <h3>倒计时开奖</h3>
+          <p>参与者先报名，到设定时间由系统统一开奖。大屏倒计时，开奖后自动公布名单。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="home-section" id="flow" aria-labelledby="flow-title">
+      <div class="section-head">
+        <h2 id="flow-title">使用流程</h2>
+        <p>主办方在活动后台操作，参与者只需打开链接或扫码。</p>
+      </div>
+      <div class="flow-grid">
+        <div class="flow-step">
+          <div class="flow-num">1</div>
+          <h3>创建活动</h3>
+          <p>选择玩法、主题和参与方式，填写时间，配置奖品名称、库存和抽取权重。</p>
+        </div>
+        <div class="flow-step">
+          <div class="flow-num">2</div>
+          <h3>分享参与链接</h3>
+          <p>从后台复制参与链接与二维码，发给参与者；需要投影时打开带密钥的大屏链接。</p>
+        </div>
+        <div class="flow-step">
+          <div class="flow-num">3</div>
+          <h3>开奖与发放</h3>
+          <p>中奖发放方式可设为快递邮寄、线下当面领取或两者均可。快递由中奖者填写地址后登记单号，线下领取凭中奖记录核销；后台可导出参与与中奖名单。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="home-cta">
+      <div class="home-cta-inner">
+        <div>
+          <h2>主办方入口</h2>
+          <p>登录活动后台，创建活动、上传奖品图片、查看参与结果并处理中奖发放。</p>
+        </div>
+        <a class="btn btn-primary btn-lg" href="/m/">创建活动</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="home-footer">
+    <div class="home-footer-inner">
+      <span>抽奖活动 · 部署在飞牛 fnOS 私有云</span>
+      <span>数据保存在本机；总后台仅通过飞牛 fnOS 桌面网关访问。</span>
+    </div>
+  </footer>
+
+  <script src="/static/shared/ui.js"></script>
+  <script src="/static/home/home.js"></script>
+</body>
+</html>

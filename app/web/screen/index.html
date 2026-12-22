@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#b42318">
+  <title>活动大屏 · 抽奖活动</title>
+  <link rel="icon" href="/static/shared/favicon.png" type="image/png">
+  <link rel="stylesheet" href="/static/shared/base.css">
+  <link rel="stylesheet" href="/static/screen/screen.css">
+  <script src="/static/shared/theme.js"></script>
+</head>
+<body class="screen" data-theme="red">
+  <div class="sc-root" id="sc-root">
+    <header class="sc-top">
+      <a class="brand sc-brand" href="/" aria-label="抽奖活动首页">
+        <span class="brand-name">抽奖活动</span>
+        <span class="sc-brand-tag">活动大屏</span>
+      </a>
+      <div class="sc-top-right">
+        <span class="badge badge-muted sc-status" id="sc-status"><span class="dot"></span>连接中</span>
+        <span class="sc-clock mono" id="sc-clock" aria-label="当前时间">--:--:--</span>
+        <button class="btn btn-ghost btn-sm btn-icon sc-fs-btn sc-theme-btn" type="button" data-theme-trigger aria-label="外观设置" title="外观设置">
+          <span class="ico" data-icon="palette"></span>
+        </button>
+        <button class="btn btn-ghost btn-sm sc-fs-btn" type="button" id="btn-fullscreen" aria-label="切换全屏"></button>
+      </div>
+    </header>
+
+    <main class="sc-main">
+      <section class="card sc-notice" id="sc-loading" aria-live="polite">
+        <span class="spinner spinner-lg"></span>
+        <div class="sc-notice-title">正在加载活动大屏…</div>
+        <p class="hint">请稍候，正在获取活动信息与最新中奖进度。</p>
+      </section>
+
+      <section class="card sc-notice" id="sc-error" hidden>
+        <span class="sc-notice-ico" id="sc-err-ico"></span>
+        <h1 class="sc-notice-title" id="sc-err-title">大屏暂时无法访问</h1>
+        <p class="hint" id="sc-err-msg"></p>
+        <div class="sc-notice-actions">
+          <button class="btn btn-primary" type="button" id="btn-retry">重新加载</button>
+          <a class="btn btn-ghost" href="/">返回首页</a>
+        </div>
+      </section>
+
+      <div class="sc-board" id="sc-board" hidden>
+        <section class="card sc-hero" id="sc-hero"></section>
+        <section class="card sc-prizes-card" id="sc-prizes-card">
+          <div class="card-head sc-card-head">
+            <div>
+              <div class="sc-card-title">奖品设置</div>
+              <div class="card-sub" id="sc-prizes-sub">按活动配置展示奖品与剩余数量</div>
+            </div>
+          </div>
+          <div class="sc-prize-grid" id="sc-prize-grid"></div>
+        </section>
+        <aside class="sc-side">
+          <section class="card sc-qr-card" id="sc-qr-card"></section>
+          <section class="card sc-winners-card" id="sc-winners-card">
+            <div class="card-head sc-card-head">
+              <div>
+                <div class="sc-card-title">最近中奖</div>
+                <div class="card-sub" id="sc-winners-sub">中奖名单实时更新</div>
+              </div>
+            </div>
+            <div id="sc-winners-body"></div>
+          </section>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <script src="/static/vendor/qrcode.js"></script>
+  <script src="/static/vendor/qrcode_UTF8.js"></script>
+  <script src="/static/shared/ui.js"></script>
+  <script src="/static/screen/screen.js"></script>
+</body>
+</html>

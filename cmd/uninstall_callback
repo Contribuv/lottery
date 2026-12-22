@@ -1,0 +1,55 @@
+#!/bin/bash
+### 卸载后回调：按卸载向导处理数据库，奖品图片始终保留
+
+if [ -n "${TRIM_PKGVAR:-}" ]; then
+    VAR_DIR="${TRIM_PKGVAR}"
+else
+    VAR_DIR="/tmp/com.haozi.lottery/var"
+fi
+if [ -n "${TRIM_DATA_SHARE_PATHS:-}" ]; then
+    _SHARE_BASE="${TRIM_DATA_SHARE_PATHS%%:*}"
+    DATA_DIR="${_SHARE_BASE}/data"
+elif [ -n "${TRIM_PKGVAR:-}" ]; then
+    DATA_DIR="${TRIM_PKGVAR}/data"
+else
+    DATA_DIR="/tmp/com.haozi.lottery/data"
+fi
+mkdir -p "$VAR_DIR/logs" "$DATA_DIR" 2>/dev/null || true
+LOG="${VAR_DIR}/logs/uninstall.log"
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] === UNINSTALL CALLBACK ===" >> "$LOG"
+
+MODE="${wizard_uninstall_mode:-keep_db}"
+echo "  卸载模式: ${MODE}" >> "$LOG"
+
+DB_PATH="${DATA_DIR}/huodong.db"
+if [ "$MODE" = "delete_db" ]; then
+    echo "  用户选择：删除数据库" >> "$LOG"
+    if [ -f "$DB_PATH" ]; then
+        rm -f "$DB_PATH" "${DB_PATH}-wal" "${DB_PATH}-shm" 2>/dev/null || true
+        echo "  已删除数据库及 WAL/SHM 文件: ${DB_PATH}" >> "$LOG"
+    fi
+    # 仅清理数据库备份；奖品图片与证书目录保留
+    rm -rf "${DATA_DIR}/backups" "${VAR_DIR}/backups" 2>/dev/null || true
+    echo "  已清理数据库备份" >> "$LOG"
+else
+    echo "  用户选择：保留数据库（${DB_PATH}）" >> "$LOG"
+fi
+
+# 奖品图片与上传文件始终保留
+if [ -d "${DATA_DIR}/uploads" ]; then
+    echo "  奖品图片与上传文件已保留: ${DATA_DIR}/uploads" >> "$LOG"
+fi
+if [ -d "${DATA_DIR}/certs" ]; then
+    echo "  证书目录已保留: ${DATA_DIR}/certs" >> "$LOG"
+fi
+
+# 清理运行时文件（PID、启动器 PID、Socket、端口配置、日志）
+rm -f "${VAR_DIR}/launcher.pid" "${DATA_DIR}/server.pid" "${VAR_DIR}/app.conf" 2>/dev/null || true
+rm -rf "${VAR_DIR}/logs" 2>/dev/null || true
+rm -f "/var/apps/com.haozi.lottery/target/app.sock" 2>/dev/null || true
+if [ -L /var/apps/com.haozi.lottery ]; then
+    rm -f /var/apps/com.haozi.lottery 2>/dev/null || true
+fi
+
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] uninstall_callback done" >> "$LOG"
+exit 0

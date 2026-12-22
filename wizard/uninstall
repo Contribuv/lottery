@@ -1,0 +1,24 @@
+[
+    {
+        "stepTitle": "卸载选项",
+        "items": [
+            {
+                "type": "tips",
+                "helpText": "<strong>即将卸载抽奖活动</strong><br><br>奖品图片文件始终保留，不会被删除。<br>数据库可选择保留（推荐，重新安装后可继续使用）或删除。<br>卸载后运行服务会停止，应用运行时文件与统一网关 Socket 会被清理。"
+            },
+            {
+                "type": "select",
+                "field": "wizard_uninstall_mode",
+                "label": "数据库处理方式",
+                "initValue": "keep_db",
+                "options": [
+                    { "label": "保留数据库卸载（推荐）", "value": "keep_db" },
+                    { "label": "删除数据库卸载", "value": "delete_db" }
+                ],
+                "rules": [
+                    { "required": true, "message": "请选择数据库处理方式" }
+                ]
+            }
+        ]
+    }
+]

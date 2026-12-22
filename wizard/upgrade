@@ -1,0 +1,38 @@
+[
+    {
+        "stepTitle": "升级抽奖活动",
+        "items": [
+            {
+                "type": "tips",
+                "helpText": "<strong>正在升级抽奖活动</strong><br><br>• 已有数据库、奖品图片、系统证书与配置会完整保留<br>• 升级前会自动备份数据库<br>• 端口配置已自动填入，可根据需要调整<br><br>点击下一步完成升级。"
+            },
+            {
+                "type": "text",
+                "field": "wizard_https_port",
+                "label": "HTTPS 端口",
+                "initValue": "16688",
+                "rules": [
+                    { "required": true, "message": "请输入 HTTPS 端口" },
+                    { "pattern": "^[0-9]+$", "message": "端口号必须是数字" }
+                ]
+            },
+            {
+                "type": "text",
+                "field": "wizard_http_port",
+                "label": "HTTP 端口（自动跳转到 HTTPS）",
+                "initValue": "16689",
+                "rules": [
+                    { "required": true, "message": "请输入 HTTP 端口" },
+                    { "pattern": "^[0-9]+$", "message": "端口号必须是数字" }
+                ]
+            },
+            {
+                "type": "text",
+                "field": "wizard_site_url",
+                "label": "对外访问地址（可选）",
+                "initValue": "",
+                "rules": []
+            }
+        ]
+    }
+]

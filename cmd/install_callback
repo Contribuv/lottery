@@ -1,0 +1,138 @@
+#!/bin/bash
+### 安装后回调：校验并保存安装向导配置、检测端口占用、准备数据目录权限
+
+SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
+APP_DEST="${TRIM_APPDEST:-$(cd "${SELF_DIR}/.." && pwd)/target}"
+APP_SERVER_REAL="$(readlink -f "${APP_DEST}/server" 2>/dev/null || echo "${APP_DEST}/server")"
+
+if [ -n "${TRIM_PKGVAR:-}" ]; then
+    VAR_DIR="${TRIM_PKGVAR}"
+else
+    VAR_DIR="/tmp/com.haozi.lottery/var"
+fi
+if [ -n "${TRIM_DATA_SHARE_PATHS:-}" ]; then
+    _SHARE_BASE="${TRIM_DATA_SHARE_PATHS%%:*}"
+    DATA_DIR="${_SHARE_BASE}/data"
+elif [ -n "${TRIM_PKGVAR:-}" ]; then
+    DATA_DIR="${TRIM_PKGVAR}/data"
+else
+    DATA_DIR="/tmp/com.haozi.lottery/data"
+fi
+mkdir -p "$VAR_DIR/logs" "$DATA_DIR/uploads/prizes" 2>/dev/null || true
+LOG="${VAR_DIR}/logs/install.log"
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] === INSTALL CALLBACK ===" >> "$LOG"
+
+log_install() {
+    echo "$*" >> "$LOG" 2>/dev/null || true
+}
+
+fail_install() {
+    local msg="$1"
+    log_install "  ERROR: ${msg}"
+    if [ -n "${TRIM_TEMP_LOGFILE:-}" ]; then
+        echo "$msg" >> "$TRIM_TEMP_LOGFILE" 2>/dev/null || true
+    fi
+    echo "$msg" >&2
+    exit 1
+}
+
+valid_port() {
+    local p="${1:-}"
+    case "$p" in
+        ''|*[!0-9]*) return 1 ;;
+        0*) return 1 ;;
+    esac
+    [ "${#p}" -le 5 ] || return 1
+    [ "$p" -ge 1024 ] && [ "$p" -le 65535 ]
+}
+
+listening_pids_for_port() {
+    local port="$1"
+    ss -tlnp 2>/dev/null | grep -E "[:.]${port}[[:space:]]" | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u
+}
+
+port_busy() {
+    local port="$1"
+    command -v ss >/dev/null 2>&1 || return 1
+    ss -tln 2>/dev/null | grep -qE "[:.]${port}[[:space:]]"
+}
+
+port_owner_desc() {
+    local port="$1" p comm out=""
+    for p in $(listening_pids_for_port "$port"); do
+        comm="$(cat "/proc/${p}/comm" 2>/dev/null | tr -d '\r\n' || true)"
+        out="${out}${out:+, }PID=${p}${comm:+(${comm})}"
+    done
+    echo "$out"
+}
+
+is_app_process() {
+    local p="${1:-}" cwd cmd
+    [ -n "$p" ] || return 1
+    cwd="$(readlink -f "/proc/${p}/cwd" 2>/dev/null || true)"
+    if [ -n "$cwd" ] && [ "$cwd" = "$APP_SERVER_REAL" ]; then
+        return 0
+    fi
+    cmd="$(tr '\0' ' ' < "/proc/${p}/cmdline" 2>/dev/null || true)"
+    case "$cmd" in
+        *com.haozi.lottery*server/index.js*) return 0 ;;
+    esac
+    return 1
+}
+
+CONF_FILE="${VAR_DIR}/app.conf"
+HTTPS_PORT_VALUE="16688"
+HTTP_PORT_VALUE="16689"
+SITE_URL_VALUE=""
+if [ -f "$CONF_FILE" ]; then
+    # shellcheck disable=SC1090
+    . "$CONF_FILE" 2>/dev/null || true
+fi
+
+H="${wizard_https_port:-${HTTPS_PORT_VALUE:-16688}}"
+P="${wizard_http_port:-${HTTP_PORT_VALUE:-16689}}"
+U="${SITE_URL_VALUE:-}"
+valid_port "$H" || fail_install "默认反向代理 HTTPS 端口配置无效（${H:-空}）：需为 1024-65535 之间的整数端口，请重新安装并修改端口。"
+valid_port "$P" || fail_install "主服务 HTTP 端口配置无效（${P:-空}）：需为 1024-65535 之间的整数端口，请重新安装并修改端口。"
+[ "$H" != "$P" ] || fail_install "默认反向代理 HTTPS 端口与主服务 HTTP 端口不能相同（当前均为 ${H}），请重新安装并修改端口。"
+if [ -n "${wizard_site_url+x}" ]; then
+    U="$wizard_site_url"
+fi
+U="$(printf '%s' "$U" | tr -d "'\\r\\n")"
+
+# 幂等写入配置（保留用户选择的端口与对外访问地址）
+printf "HTTPS_PORT_VALUE='%s'\nHTTP_PORT_VALUE='%s'\nSITE_URL_VALUE='%s'\n" "$H" "$P" "$U" > "$CONF_FILE"
+chmod 644 "$CONF_FILE" 2>/dev/null || true
+log_install "  已保存端口配置：默认反向代理 HTTPS=${H} / 主服务 HTTP=${P}"
+if [ -n "$U" ]; then log_install "  对外访问地址：${U}"; fi
+
+# 清理占用目标端口的本应用残留进程，再检测是否被其他程序占用
+for _port in "$H" "$P"; do
+    for p in $(listening_pids_for_port "$_port"); do
+        if is_app_process "$p"; then
+            kill -9 "$p" 2>/dev/null && log_install "  清理本应用残留进程 PID=${p}（端口 ${_port}）"
+        fi
+    done
+done
+sleep 0.2 2>/dev/null || true
+for _port in "$H" "$P"; do
+    if port_busy "$_port"; then
+        _desc="$(port_owner_desc "$_port")"
+        if [ "$_port" = "$H" ]; then _role="默认反向代理 HTTPS"; else _role="主服务 HTTP"; fi
+        fail_install "安装已取消：${_role} 端口 ${_port} 已被其他程序占用${_desc:+（占用进程：${_desc}）}。请先停止占用该端口的程序，或重新安装并更换端口。"
+    fi
+done
+log_install "  端口占用检测通过：${H} / ${P} 可用"
+
+# 数据目录交给应用用户（huodong_user，若不存在则保持原状由启动脚本按回退用户处理）
+if id huodong_user >/dev/null 2>&1; then
+    GRP="huodong_group"
+    if ! getent group "$GRP" >/dev/null 2>&1 && ! grep -q "^${GRP}:" /etc/group 2>/dev/null; then
+        GRP="$(id -gn huodong_user 2>/dev/null || echo huodong_user)"
+    fi
+    chown -R "huodong_user:${GRP}" "$DATA_DIR" 2>/dev/null || true
+    log_install "  已设置数据目录属主：huodong_user:${GRP}"
+fi
+
+log_install "[$(date '+%Y-%m-%d %H:%M:%S')] install_callback done"
+exit 0

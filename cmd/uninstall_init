@@ -1,0 +1,15 @@
+#!/bin/bash
+### 卸载前回调：记录卸载向导选择（上传文件始终保留）
+
+if [ -n "${TRIM_PKGVAR:-}" ]; then
+    VAR_DIR="${TRIM_PKGVAR}"
+else
+    VAR_DIR="/tmp/com.haozi.lottery/var"
+fi
+mkdir -p "$VAR_DIR/logs" 2>/dev/null || true
+LOG="${VAR_DIR}/logs/uninstall.log"
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] === UNINSTALL INIT ===" >> "$LOG"
+echo "  卸载模式: ${wizard_uninstall_mode:-keep_db}" >> "$LOG"
+echo "  奖品图片与上传文件始终保留" >> "$LOG"
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] uninstall_init done" >> "$LOG"
+exit 0

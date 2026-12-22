@@ -1,0 +1,57 @@
+#!/bin/bash
+### 升级前回调：备份数据库与配置，清理占用端口的本应用残留进程
+
+SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
+APP_DEST="${TRIM_APPDEST:-$(cd "${SELF_DIR}/.." && pwd)/target}"
+APP_SERVER_REAL="$(readlink -f "${APP_DEST}/server" 2>/dev/null || echo "${APP_DEST}/server")"
+
+if [ -n "${TRIM_PKGVAR:-}" ]; then
+    VAR_DIR="${TRIM_PKGVAR}"
+else
+    VAR_DIR="/tmp/com.haozi.lottery/var"
+fi
+if [ -n "${TRIM_DATA_SHARE_PATHS:-}" ]; then
+    _SHARE_BASE="${TRIM_DATA_SHARE_PATHS%%:*}"
+    DATA_DIR="${_SHARE_BASE}/data"
+elif [ -n "${TRIM_PKGVAR:-}" ]; then
+    DATA_DIR="${TRIM_PKGVAR}/data"
+else
+    DATA_DIR="/tmp/com.haozi.lottery/data"
+fi
+mkdir -p "$VAR_DIR/logs" "$VAR_DIR/backups" "$DATA_DIR/backups" 2>/dev/null || true
+LOG="${VAR_DIR}/logs/upgrade.log"
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] === UPGRADE INIT ===" >> "$LOG"
+
+# 清理占用端口的本应用残留进程（避免升级后 checkport 判定仍在运行而不启动）
+for _port in "${wizard_https_port:-16688}" "${wizard_http_port:-16689}"; do
+    for p in $(ss -tlnp 2>/dev/null | grep -E "[:.]${_port}[[:space:]]" | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u); do
+        cwd="$(readlink -f "/proc/${p}/cwd" 2>/dev/null || true)"
+        if [ -n "$cwd" ] && [ "$cwd" = "$APP_SERVER_REAL" ]; then
+            kill -9 "$p" 2>/dev/null && echo "  清理残留进程 PID=${p}" >> "$LOG"
+        fi
+    done
+done
+
+STAMP="$(date '+%Y%m%d_%H%M%S')"
+DB_PATH="${DATA_DIR}/huodong.db"
+if [ -f "$DB_PATH" ] && [ -s "$DB_PATH" ]; then
+    cp "$DB_PATH" "${VAR_DIR}/backups/huodong_${STAMP}.db" 2>/dev/null && echo "  已备份数据库到 ${VAR_DIR}/backups/huodong_${STAMP}.db" >> "$LOG"
+    cp "$DB_PATH" "${DATA_DIR}/backups/huodong_${STAMP}.db" 2>/dev/null && echo "  已备份数据库到 ${DATA_DIR}/backups/huodong_${STAMP}.db" >> "$LOG"
+    ls -t "${VAR_DIR}/backups"/huodong_*.db 2>/dev/null | tail -n +6 | xargs -r rm -f 2>/dev/null || true
+    ls -t "${DATA_DIR}/backups"/huodong_*.db 2>/dev/null | tail -n +6 | xargs -r rm -f 2>/dev/null || true
+    if id huodong_user >/dev/null 2>&1; then
+        GRP="huodong_group"
+        getent group "$GRP" >/dev/null 2>&1 || grep -q "^${GRP}:" /etc/group 2>/dev/null || GRP="$(id -gn huodong_user 2>/dev/null || echo huodong_user)"
+        chown -R "huodong_user:${GRP}" "${DATA_DIR}/backups" 2>/dev/null || true
+    fi
+else
+    echo "  INFO: 数据库不存在或为空，跳过备份" >> "$LOG"
+fi
+
+if [ -f "${VAR_DIR}/app.conf" ]; then
+    cp "${VAR_DIR}/app.conf" "${VAR_DIR}/app.conf.bak.${STAMP}" 2>/dev/null || true
+    echo "  已备份端口配置 app.conf" >> "$LOG"
+fi
+
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] upgrade_init done" >> "$LOG"
+exit 0

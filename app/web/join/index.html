@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#c22a22">
+  <title>参与抽奖 · 抽奖活动</title>
+  <link rel="icon" href="/static/shared/favicon.png" type="image/png">
+  <link rel="stylesheet" href="/static/shared/base.css">
+  <link rel="stylesheet" href="/static/join/join.css">
+  <script src="/static/shared/theme.js"></script>
+</head>
+<body class="join" data-theme="red">
+  <header class="join-top">
+    <a class="brand" href="/" aria-label="抽奖活动首页">
+      <span class="brand-name">抽奖活动</span>
+    </a>
+    <div class="join-top-right">
+      <button type="button" class="code-pill join-code" id="top-code" title="复制活动链接" hidden></button>
+      <button type="button" class="btn btn-ghost btn-sm btn-icon join-theme-btn" data-theme-trigger aria-label="外观设置" title="外观设置">
+        <span class="ico" data-icon="palette"></span>
+      </button>
+    </div>
+  </header>
+
+  <main class="join-main">
+    <section id="view-loading" class="card loading-box" aria-live="polite">
+      <span class="spinner spinner-lg"></span>
+      <span>正在加载活动…</span>
+    </section>
+
+    <section id="view-error" class="card notice-card" hidden>
+      <div class="notice-ico" id="err-ico"></div>
+      <h2 id="err-title">活动不存在</h2>
+      <p class="hint" id="err-msg">活动不存在或链接已失效，请核对活动码后重试。</p>
+      <div class="notice-actions">
+        <a class="btn btn-ghost" href="/">返回首页</a>
+        <button class="btn btn-theme" type="button" id="err-retry">重新加载</button>
+      </div>
+    </section>
+
+    <section id="view-event" hidden>
+      <div class="ev-hero" id="ev-hero">
+        <div class="ev-hero-top">
+          <div class="ev-hero-icon" id="hero-icon"></div>
+          <button class="ev-share" type="button" id="hero-share"><span class="ico" data-icon="share"></span>分享活动</button>
+        </div>
+        <h1 id="hero-title">活动名称</h1>
+        <p class="ev-hero-sub" id="hero-sub" hidden></p>
+        <div class="ev-hero-meta" id="hero-meta"></div>
+      </div>
+
+      <div id="panel" class="join-panel"></div>
+
+      <section class="join-section" id="prizes-section">
+        <div class="join-sec-head">
+          <h2><span class="ico" data-icon="gift"></span>奖品设置</h2>
+          <span class="hint" id="prizes-sub"></span>
+        </div>
+        <div class="prize-list" id="prize-list"></div>
+      </section>
+
+      <section class="join-section" id="desc-section" hidden>
+        <div class="join-sec-head"><h2><span class="ico" data-icon="file"></span>活动介绍</h2></div>
+        <div class="card join-text-card" id="desc-text"></div>
+      </section>
+
+      <section class="join-section" id="rules-section" hidden>
+        <div class="join-sec-head"><h2><span class="ico" data-icon="list"></span>活动规则</h2></div>
+        <div class="card join-text-card" id="rules-text"></div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="join-footer">
+    <span>抽奖活动 · 公平随机 · 每人一次</span>
+  </footer>
+
+  <script src="/static/shared/ui.js"></script>
+  <script src="/static/join/join.js"></script>
+</body>
+</html>

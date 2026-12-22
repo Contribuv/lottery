@@ -1,0 +1,14 @@
+{
+    "data-share": {
+        "shares": [
+            {
+                "name": "huodong",
+                "permission": {
+                    "rw": [
+                        "huodong_user"
+                    ]
+                }
+            }
+        ]
+    }
+}

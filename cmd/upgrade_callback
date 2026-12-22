@@ -1,0 +1,54 @@
+#!/bin/bash
+### 升级后回调：校验数据库完整性（表结构与字段迁移由应用启动时自动完成）
+
+if [ -n "${TRIM_PKGVAR:-}" ]; then
+    VAR_DIR="${TRIM_PKGVAR}"
+else
+    VAR_DIR="/tmp/com.haozi.lottery/var"
+fi
+if [ -n "${TRIM_DATA_SHARE_PATHS:-}" ]; then
+    _SHARE_BASE="${TRIM_DATA_SHARE_PATHS%%:*}"
+    DATA_DIR="${_SHARE_BASE}/data"
+elif [ -n "${TRIM_PKGVAR:-}" ]; then
+    DATA_DIR="${TRIM_PKGVAR}/data"
+else
+    DATA_DIR="/tmp/com.haozi.lottery/data"
+fi
+mkdir -p "$VAR_DIR/logs" "$DATA_DIR" 2>/dev/null || true
+LOG="${VAR_DIR}/logs/upgrade.log"
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] === UPGRADE CALLBACK ===" >> "$LOG"
+
+DB_PATH="${DATA_DIR}/huodong.db"
+if [ -f "$DB_PATH" ]; then
+    DB_SIZE="$(stat -c%s "$DB_PATH" 2>/dev/null || echo 0)"
+    if [ "$DB_SIZE" -gt 0 ]; then
+        echo "  数据库存在: ${DB_PATH} (${DB_SIZE} bytes)" >> "$LOG"
+        if command -v sqlite3 >/dev/null 2>&1; then
+            INTEGRITY="$(sqlite3 "$DB_PATH" "PRAGMA integrity_check;" 2>/dev/null || echo 'unknown')"
+            echo "  数据库完整性检查: ${INTEGRITY}" >> "$LOG"
+            if [ "$INTEGRITY" = "ok" ]; then
+                EVENTS="$(sqlite3 "$DB_PATH" "SELECT COUNT(*) FROM events;" 2>/dev/null || echo '?')"
+                PARTS="$(sqlite3 "$DB_PATH" "SELECT COUNT(*) FROM participants;" 2>/dev/null || echo '?')"
+                echo "  当前数据: ${EVENTS} 个活动, ${PARTS} 条参与记录" >> "$LOG"
+            fi
+        else
+            echo "  INFO: 未安装 sqlite3 命令，跳过 CLI 校验（应用启动时会校验并迁移）" >> "$LOG"
+        fi
+    else
+        echo "  WARN: 数据库文件为空: ${DB_PATH}" >> "$LOG"
+    fi
+else
+    echo "  INFO: 数据库不存在，首次启动时将自动初始化" >> "$LOG"
+fi
+
+# 检查上传目录与系统证书目录
+if [ -d "${DATA_DIR}/uploads/prizes" ]; then
+    FILES="$(find "${DATA_DIR}/uploads/prizes" -type f 2>/dev/null | wc -l)"
+    echo "  奖品图片保留: ${DATA_DIR}/uploads/prizes (${FILES} 个文件)" >> "$LOG"
+fi
+if [ -d "${DATA_DIR}/certs" ]; then
+    echo "  证书目录保留: ${DATA_DIR}/certs" >> "$LOG"
+fi
+
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] upgrade_callback done" >> "$LOG"
+exit 0

@@ -1,0 +1,611 @@
+#!/bin/bash
+# ============================================================
+# 抽奖活动 - 生命周期管理脚本（飞牛 fnOS 原生应用）
+#   start / stop / restart / status / uninstall / upgrade
+#
+# 权限模型：
+#   - config/privilege 配置 run-as=root，本脚本以 root 运行
+#   - 通过 runuser 降权为应用用户（huodong_user，属于 www-data 组）运行 Node
+#   - 应用直接读取飞牛系统证书登记与私钥（join-groups 含 www-data）
+#   - 网关 Socket 属组设为 www-data、权限 0660，供飞牛统一网关连接
+# ============================================================
+
+SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
+SELF_PATH="$(readlink -f "$0" 2>/dev/null || echo "$0")"
+APP_DEST="${TRIM_APPDEST:-$(cd "${SELF_DIR}/.." && pwd)/target}"
+APP_SERVER_DIR="${APP_DEST}/server"
+APP_SERVER_REAL="$(readlink -f "${APP_SERVER_DIR}" 2>/dev/null || echo "${APP_SERVER_DIR}")"
+GATEWAY_PREFIX="/app/com.haozi.lottery"
+
+# 运行目录（配置、日志、备份）
+if [ -n "${TRIM_PKGVAR:-}" ]; then
+    VAR_DIR="${TRIM_PKGVAR}"
+else
+    VAR_DIR="/tmp/com.haozi.lottery/var"
+fi
+mkdir -p "$VAR_DIR" 2>/dev/null || true
+# 记录真实生命周期脚本路径，供总后台「重启应用」通过 bash <script> restart 调用
+if [ -n "${VAR_DIR:-}" ] && [ -n "${SELF_PATH:-}" ]; then
+    printf '%s\n' "${SELF_PATH}" > "${VAR_DIR}/restart-script" 2>/dev/null || true
+fi
+
+# 用户数据目录（数据库、奖品图片）：优先使用飞牛共享数据目录，卸载/重装不丢失
+if [ -n "${TRIM_DATA_SHARE_PATHS:-}" ]; then
+    _SHARE_BASE="${TRIM_DATA_SHARE_PATHS%%:*}"
+    DATA_DIR="${_SHARE_BASE}/data"
+elif [ -n "${TRIM_PKGVAR:-}" ]; then
+    DATA_DIR="${TRIM_PKGVAR}/data"
+else
+    DATA_DIR="/tmp/com.haozi.lottery/data"
+fi
+
+LOG_DIR="${VAR_DIR}/logs"
+APP_LOG="${LOG_DIR}/app.log"
+DEBUG_LOG="${LOG_DIR}/debug.log"
+CONF_FILE="${VAR_DIR}/app.conf"
+PID_FILE="${DATA_DIR}/server.pid"
+LAUNCH_PID_FILE="${VAR_DIR}/launcher.pid"
+DB_PATH="${DATA_DIR}/huodong.db"
+
+mkdir -p "$VAR_DIR" "$LOG_DIR" "$DATA_DIR" "$DATA_DIR/uploads/prizes" 2>/dev/null || true
+
+# 应用运行用户（安装包 config/privilege 创建；缺失时回退到系统低权限用户）
+APP_USER="${NIU_APP_USER:-huodong_user}"
+if ! id "$APP_USER" >/dev/null 2>&1; then
+    if id www-data >/dev/null 2>&1; then
+        APP_USER="www-data"
+    else
+        APP_USER="nobody"
+    fi
+fi
+APP_GROUP="${NIU_APP_GROUP:-huodong_group}"
+if ! getent group "$APP_GROUP" >/dev/null 2>&1 && ! grep -q "^${APP_GROUP}:" /etc/group 2>/dev/null; then
+    APP_GROUP="$(id -gn "$APP_USER" 2>/dev/null || echo "$APP_USER")"
+fi
+RUN_USER="$APP_USER"
+RUN_GROUP="$APP_GROUP"
+
+# 网关与证书共享组（www-data）；不存在时回退到应用组
+SOCK_GROUP="${NIU_GATEWAY_GROUP:-www-data}"
+if ! getent group "$SOCK_GROUP" >/dev/null 2>&1 && ! grep -q "^${SOCK_GROUP}:" /etc/group 2>/dev/null; then
+    SOCK_GROUP="$RUN_GROUP"
+fi
+
+log() {
+    local msg="[$(date '+%Y-%m-%d %H:%M:%S')] $*"
+    echo "$msg" >> "$APP_LOG" 2>/dev/null || true
+    echo "$msg"
+    if [ -n "${TRIM_TEMP_LOGFILE:-}" ]; then
+        echo "$msg" >> "$TRIM_TEMP_LOGFILE" 2>/dev/null || true
+    fi
+}
+
+fatal() {
+    log "FATAL: $*"
+    if [ -n "${TRIM_TEMP_LOGFILE:-}" ]; then
+        {
+            echo "抽奖活动 启动失败：$*"
+            echo ""
+            echo "--- 最后 20 行日志（${APP_LOG}）---"
+            tail -n 20 "$APP_LOG" 2>/dev/null || echo "(日志为空)"
+        } >> "$TRIM_TEMP_LOGFILE" 2>/dev/null || true
+    fi
+    tail -n 20 "$APP_LOG" 2>/dev/null || true
+    exit 1
+}
+
+debug_env() {
+    {
+        echo ""
+        echo "=========================================="
+        echo "CMD_MAIN: $0 $*"
+        echo "时间: $(date '+%Y-%m-%d %H:%M:%S')"
+        echo "USER=${USER:-} ID=$(id 2>/dev/null || echo '?') RUN_USER=${RUN_USER} RUN_GROUP=${RUN_GROUP}"
+        echo "APP_DEST=${APP_DEST} VAR_DIR=${VAR_DIR} DATA_DIR=${DATA_DIR}"
+        echo "--- 环境变量（TRIM_/wizard_/UNIX_SOCKET）---"
+        env | grep -E '^(TRIM_|wizard_|UNIX_SOCKET|GATEWAY_)' | sort
+    } >> "$DEBUG_LOG" 2>/dev/null || true
+    # 防止调试日志无限增长：超过 256KB 只保留尾部 128KB
+    if [ -f "$DEBUG_LOG" ] && [ "$(stat -c%s "$DEBUG_LOG" 2>/dev/null || echo 0)" -gt 262144 ]; then
+        tail -c 131072 "$DEBUG_LOG" > "${DEBUG_LOG}.tmp" 2>/dev/null && mv "${DEBUG_LOG}.tmp" "$DEBUG_LOG" 2>/dev/null || true
+    fi
+}
+
+# ---------- 配置读写（安装向导/应用设置保存的端口与访问地址） ----------
+
+load_conf() {
+    HTTPS_PORT_VALUE="16688"
+    HTTP_PORT_VALUE="16689"
+    SITE_URL_VALUE=""
+    if [ -f "$CONF_FILE" ]; then
+        # shellcheck disable=SC1090
+        . "$CONF_FILE" 2>/dev/null || true
+    fi
+}
+
+valid_port() {
+    local p="${1:-}"
+    case "$p" in
+        ''|*[!0-9]*) return 1 ;;
+        0*) return 1 ;;
+    esac
+    [ "${#p}" -le 5 ] || return 1
+    [ "$p" -ge 1024 ] && [ "$p" -le 65535 ]
+}
+
+load_runtime_config() {
+    CONFIG_ERROR=""
+    load_conf
+    HTTPS_PORT="${HTTPS_PORT_VALUE:-16688}"
+    HTTP_PORT="${HTTP_PORT_VALUE:-16689}"
+    SITE_URL="${SITE_URL_VALUE:-}"
+    if [ -n "${wizard_https_port:-}" ]; then HTTPS_PORT="$wizard_https_port"; fi
+    if [ -n "${wizard_http_port:-}" ]; then HTTP_PORT="$wizard_http_port"; fi
+    if [ -n "${wizard_site_url:-}" ]; then SITE_URL="$wizard_site_url"; fi
+    if ! valid_port "$HTTPS_PORT"; then
+        CONFIG_ERROR="默认反向代理 HTTPS 端口配置无效（${HTTPS_PORT:-空}）：请填写 1024-65535 之间的纯数字端口"
+        HTTPS_PORT="16688"
+    elif ! valid_port "$HTTP_PORT"; then
+        CONFIG_ERROR="主服务 HTTP 端口配置无效（${HTTP_PORT:-空}）：请填写 1024-65535 之间的纯数字端口"
+        HTTP_PORT="16689"
+    elif [ "${HTTPS_PORT}" = "${HTTP_PORT}" ]; then
+        CONFIG_ERROR="默认反向代理 HTTPS 端口与主服务 HTTP 端口不能相同（当前均为 ${HTTPS_PORT}），请修改端口配置后重试"
+    fi
+}
+
+save_conf_from_wizard() {
+    load_conf
+    local h="${wizard_https_port:-${HTTPS_PORT_VALUE:-16688}}"
+    local p="${wizard_http_port:-${HTTP_PORT_VALUE:-16689}}"
+    local u="${SITE_URL_VALUE:-}"
+    if ! valid_port "$h" || ! valid_port "$p" || [ "$h" = "$p" ]; then
+        log "  ERROR: 端口配置无效（默认反向代理 HTTPS=${h} / 主服务 HTTP=${p}），需为 1024-65535 的整数且不能相同，未保存"
+        return 1
+    fi
+    if [ -n "${wizard_site_url+x}" ]; then
+        u="$wizard_site_url"
+    fi
+    # 去掉单引号，避免破坏 shell 配置语法
+    u="$(printf '%s' "$u" | tr -d "'\\r\\n")"
+    cat > "$CONF_FILE" <<EOF
+HTTPS_PORT_VALUE='${h}'
+HTTP_PORT_VALUE='${p}'
+SITE_URL_VALUE='${u}'
+EOF
+    chmod 644 "$CONF_FILE" 2>/dev/null || true
+}
+
+# ---------- 目录与权限 ----------
+
+prepare_dirs() {
+    mkdir -p "$VAR_DIR" "$LOG_DIR" "$VAR_DIR/backups" "$DATA_DIR" "$DATA_DIR/uploads/prizes" "$DATA_DIR/backups" 2>/dev/null || true
+    chown -R "$RUN_USER:$RUN_GROUP" "$DATA_DIR" 2>/dev/null || true
+    chown -R "$RUN_USER:$RUN_GROUP" "$VAR_DIR/backups" 2>/dev/null || true
+    chmod 750 "$DATA_DIR" "$DATA_DIR/uploads" "$DATA_DIR/uploads/prizes" 2>/dev/null || true
+    touch "$APP_LOG" "$DEBUG_LOG" 2>/dev/null || true
+    chmod 640 "$APP_LOG" "$DEBUG_LOG" 2>/dev/null || true
+}
+
+# ---------- Node 与进程工具 ----------
+
+find_node() {
+    local c=""
+    if [ -n "${NIU_NODE_BIN:-}" ] && [ -x "$NIU_NODE_BIN" ]; then
+        echo "$NIU_NODE_BIN"
+        return 0
+    fi
+    c="$(command -v node 2>/dev/null || true)"
+    if [ -n "$c" ] && [ -x "$c" ]; then
+        echo "$c"
+        return 0
+    fi
+    for c in \
+        /usr/local/bin/node \
+        /usr/bin/node \
+        /opt/node/bin/node \
+        /usr/local/apps/@appcenter/nodejs_v22/target/bin/node \
+        /usr/local/apps/@appcenter/nodejs_v22/bin/node \
+        /usr/local/apps/@appcenter/nodejs_v22/target/node \
+        /var/apps/nodejs_v22/target/bin/node \
+        /var/apps/nodejs_v22/bin/node; do
+        if [ -x "$c" ]; then
+            echo "$c"
+            return 0
+        fi
+    done
+    c="$(find /usr/local/apps /var/apps /opt /usr/local -maxdepth 7 -type f -name node -perm -u+x 2>/dev/null | grep -iE 'node' | head -n 1 || true)"
+    if [ -n "$c" ] && [ -x "$c" ]; then
+        echo "$c"
+        return 0
+    fi
+    return 1
+}
+
+listening_pids_for_port() {
+    local port="$1"
+    ss -tlnp 2>/dev/null | grep -E "[:.]${port}[[:space:]]" | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u
+}
+
+port_busy() {
+    local port="$1"
+    command -v ss >/dev/null 2>&1 || return 1
+    ss -tln 2>/dev/null | grep -qE "[:.]${port}[[:space:]]"
+}
+
+port_owner_desc() {
+    local port="$1" p comm out=""
+    for p in $(listening_pids_for_port "$port"); do
+        comm="$(cat "/proc/${p}/comm" 2>/dev/null | tr -d '\r\n' || true)"
+        out="${out}${out:+, }PID=${p}${comm:+(${comm})}"
+    done
+    echo "$out"
+}
+
+# 判断进程是否属于本应用（工作目录为应用 server 目录，或命令行指向本应用 server/index.js）
+is_app_process() {
+    local p="${1:-}" cwd cmd
+    [ -n "$p" ] || return 1
+    cwd="$(readlink -f "/proc/${p}/cwd" 2>/dev/null || true)"
+    if [ -n "$cwd" ] && [ "$cwd" = "$APP_SERVER_REAL" ]; then
+        return 0
+    fi
+    cmd="$(tr '\0' ' ' < "/proc/${p}/cmdline" 2>/dev/null || true)"
+    case "$cmd" in
+        *com.haozi.lottery*server/index.js*) return 0 ;;
+    esac
+    return 1
+}
+
+kill_tree() {
+    local pid="$1" sig="${2:-TERM}" child
+    [ -n "$pid" ] || return 0
+    kill -0 "$pid" 2>/dev/null || return 0
+    if command -v pgrep >/dev/null 2>&1; then
+        for child in $(pgrep -P "$pid" 2>/dev/null || true); do
+            kill_tree "$child" "$sig"
+        done
+    fi
+    kill "-$sig" "$pid" 2>/dev/null || true
+}
+
+# 按端口与进程归属精确识别并结束本应用残留进程（不会结束占用端口的其他程序）
+kill_port_app_processes() {
+    local sig="${1:-9}" port p
+    for port in "$HTTPS_PORT" "$HTTP_PORT"; do
+        for p in $(listening_pids_for_port "$port"); do
+            if is_app_process "$p"; then
+                kill "-${sig}" "$p" 2>/dev/null || true
+                log "  结束端口 ${port} 占用的本应用残留进程 PID=${p}"
+            fi
+        done
+    done
+}
+
+# 启动前检测配置端口是否被其他程序占用；占用时给出端口、占用进程与处理建议
+check_ports_available() {
+    local port role desc
+    for port in "$HTTPS_PORT" "$HTTP_PORT"; do
+        port_busy "$port" || continue
+        desc="$(port_owner_desc "$port")"
+        if [ "$port" = "$HTTPS_PORT" ]; then role="默认反向代理 HTTPS"; else role="主服务 HTTP"; fi
+        fatal "端口被占用：${role} 端口 ${port} 已被其他程序占用${desc:+（占用进程：${desc}）}。请停止占用该端口的程序，或在应用设置中修改端口后重试"
+    done
+    return 0
+}
+
+stop_processes() {
+    local pid=""
+    # 1) 结束 runuser 启动器（其子进程 Node 也在下面按 PID 与端口兜底清理）
+    if [ -f "$LAUNCH_PID_FILE" ]; then
+        pid="$(cat "$LAUNCH_PID_FILE" 2>/dev/null | tr -cd '0-9')"
+        if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+            kill_tree "$pid" TERM
+        fi
+        rm -f "$LAUNCH_PID_FILE" 2>/dev/null || true
+    fi
+    # 2) 按 Node 写入的 PID 文件停止
+    if [ -f "$PID_FILE" ]; then
+        pid="$(cat "$PID_FILE" 2>/dev/null | tr -cd '0-9')"
+        if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+            kill "$pid" 2>/dev/null || true
+            for _ in 1 2 3 4 5 6 7 8; do
+                kill -0 "$pid" 2>/dev/null || break
+                sleep 0.25
+            done
+            kill -9 "$pid" 2>/dev/null || true
+            log "  已停止进程 PID=${pid}"
+        fi
+        rm -f "$PID_FILE" 2>/dev/null || true
+    fi
+    # 3) 按端口兜底清理
+    kill_port_app_processes 15
+    sleep 0.5
+    kill_port_app_processes 9
+    # 4) 清理统一网关 Socket 文件
+    rm -f "/var/apps/com.haozi.lottery/target/app.sock" 2>/dev/null || true
+    rm -f "${APP_DEST}/target/app.sock" 2>/dev/null || true
+    if [ -n "${UNIX_SOCKET:-}" ] && [ "${UNIX_SOCKET#/}" != "$UNIX_SOCKET" ]; then
+        rm -f "$UNIX_SOCKET" 2>/dev/null || true
+    fi
+    return 0
+}
+
+# 解析统一网关 Socket 路径：UNIX_SOCKET（绝对路径或文件名）> /var/apps/<app>/target/app.sock > ${APP_DEST}/target/app.sock
+resolve_gateway_socket() {
+    local sock=""
+    local default_dir="/var/apps/com.haozi.lottery/target"
+    if [ -n "${UNIX_SOCKET:-}" ]; then
+        case "$UNIX_SOCKET" in
+            /*)
+                sock="$UNIX_SOCKET"
+                mkdir -p "$(dirname "$sock")" 2>/dev/null || true
+                ;;
+            *)
+                mkdir -p "$default_dir" 2>/dev/null || true
+                if [ -d "$default_dir" ] && [ -w "$default_dir" ]; then
+                    sock="${default_dir}/${UNIX_SOCKET}"
+                fi
+                ;;
+        esac
+    fi
+    if [ -z "$sock" ]; then
+        mkdir -p "$default_dir" 2>/dev/null || true
+        if [ -d "$default_dir" ] && [ -w "$default_dir" ]; then
+            sock="${default_dir}/app.sock"
+        fi
+    fi
+    if [ -z "$sock" ]; then
+        mkdir -p "${APP_DEST}/target" 2>/dev/null || true
+        if [ -d "${APP_DEST}/target" ] && [ -w "${APP_DEST}/target" ]; then
+            sock="${APP_DEST}/target/app.sock"
+        fi
+    fi
+    echo "$sock"
+}
+
+# ============================================================
+# start
+# ============================================================
+start() {
+    load_runtime_config
+    debug_env "start"
+    log "=== START ==="
+    if [ -n "$CONFIG_ERROR" ]; then
+        fatal "配置错误：${CONFIG_ERROR}"
+    fi
+    log "  数据目录: ${DATA_DIR}"
+    log "  默认反向代理 HTTPS 端口: ${HTTPS_PORT} / 主服务 HTTP 端口: ${HTTP_PORT}"
+    if [ -n "$SITE_URL" ]; then log "  对外访问地址: ${SITE_URL}"; fi
+    prepare_dirs
+
+    # 1) 清理旧进程与 Socket
+    stop_processes
+
+    # 1.5) 端口占用检测（系统会按 manifest 的 service_port 预检；此处兜底并输出明确提示）
+    check_ports_available
+
+    # 2) 定位 Node.js
+    NODE_BIN="$(find_node || true)"
+    if [ -z "$NODE_BIN" ] || [ ! -x "$NODE_BIN" ]; then
+        fatal "未找到 Node.js，请确认已安装 nodejs_v22 依赖应用或在应用设置中配置 NIU_NODE_BIN"
+    fi
+    local node_ver
+    node_ver="$("$NODE_BIN" -v 2>&1 || echo 'unknown')"
+    log "  Node: ${NODE_BIN} (${node_ver})"
+    if [ ! -f "${APP_SERVER_DIR}/index.js" ]; then
+        fatal "未找到服务入口: ${APP_SERVER_DIR}/index.js"
+    fi
+
+    # 3) 旧版本数据迁移（PKGVAR 根目录 -> DATA_DIR）
+    if [ -f "${VAR_DIR}/huodong.db" ] && [ ! -f "$DB_PATH" ]; then
+        cp "${VAR_DIR}/huodong.db" "$DB_PATH" 2>/dev/null && \
+            chown "$RUN_USER:$RUN_GROUP" "$DB_PATH" 2>/dev/null || true
+        log "  已迁移旧数据库: ${VAR_DIR}/huodong.db 到 ${DB_PATH}"
+    fi
+
+    # 4) 统一网关 Socket 与目录
+    local gateway_sock
+    gateway_sock="$(resolve_gateway_socket)"
+    if [ -n "${TRIM_APPDEST:-}" ] && [ ! -e /var/apps/com.haozi.lottery ]; then
+        mkdir -p /var/apps 2>/dev/null || true
+        ln -sfn "$TRIM_APPDEST" /var/apps/com.haozi.lottery 2>/dev/null && \
+            log "  已创建符号链接: /var/apps/com.haozi.lottery 指向 ${TRIM_APPDEST}" || true
+    fi
+    if [ -n "$gateway_sock" ]; then
+        local sock_dir
+        sock_dir="$(dirname "$gateway_sock")"
+        mkdir -p "$sock_dir" 2>/dev/null || true
+        chgrp "$SOCK_GROUP" "$sock_dir" 2>/dev/null || true
+        chmod 775 "$sock_dir" 2>/dev/null || true
+        rm -f "$gateway_sock" 2>/dev/null || true
+        log "  统一网关: ${GATEWAY_PREFIX} 转发到 ${gateway_sock}"
+    else
+        log "  WARN: 无可写的网关 Socket 目录，跳过统一网关"
+    fi
+
+    # 5) 降权运行 Node
+    cd "$APP_SERVER_DIR" || fatal "无法进入应用目录: ${APP_SERVER_DIR}"
+    local launch_pid
+    if [ "$(id -u)" = "0" ] && command -v runuser >/dev/null 2>&1; then
+        log "  以 ${RUN_USER} 身份运行 Node（runuser 降权）"
+        runuser -u "$RUN_USER" -- env \
+            HOME="$DATA_DIR" \
+            NIU_DATA_DIR="$DATA_DIR" \
+            NIU_HTTPS_PORT="$HTTPS_PORT" \
+            NIU_HTTP_PORT="$HTTP_PORT" \
+            GATEWAY_SOCKET="$gateway_sock" \
+            SOCKET_PATH="$gateway_sock" \
+            NIU_GATEWAY_SOCKET="$gateway_sock" \
+            GATEWAY_PREFIX="$GATEWAY_PREFIX" \
+            wizard_site_url="$SITE_URL" \
+            TRIM_APPDEST="$APP_DEST" \
+            TRIM_PKGVAR="$VAR_DIR" \
+            NIU_DEV=0 \
+            NIU_DEV_ADMIN=0 \
+            NIU_SMS_DEBUG=0 \
+            "$NODE_BIN" "${APP_SERVER_DIR}/index.js" >> "$APP_LOG" 2>&1 &
+        launch_pid=$!
+    else
+        log "  直接运行 Node（当前非 root 或无 runuser）"
+        env \
+            HOME="$DATA_DIR" \
+            NIU_DATA_DIR="$DATA_DIR" \
+            NIU_HTTPS_PORT="$HTTPS_PORT" \
+            NIU_HTTP_PORT="$HTTP_PORT" \
+            GATEWAY_SOCKET="$gateway_sock" \
+            SOCKET_PATH="$gateway_sock" \
+            NIU_GATEWAY_SOCKET="$gateway_sock" \
+            GATEWAY_PREFIX="$GATEWAY_PREFIX" \
+            wizard_site_url="$SITE_URL" \
+            TRIM_APPDEST="$APP_DEST" \
+            TRIM_PKGVAR="$VAR_DIR" \
+            NIU_DEV=0 \
+            NIU_DEV_ADMIN=0 \
+            NIU_SMS_DEBUG=0 \
+            "$NODE_BIN" "${APP_SERVER_DIR}/index.js" >> "$APP_LOG" 2>&1 &
+        launch_pid=$!
+    fi
+    echo "$launch_pid" > "$LAUNCH_PID_FILE" 2>/dev/null || true
+
+    # 6) 等待 index.js 写入真实 PID 并验证存活
+    local node_pid="" cand i
+    for i in $(seq 1 20); do
+        sleep 0.5
+        if [ -f "$PID_FILE" ]; then
+            cand="$(cat "$PID_FILE" 2>/dev/null | tr -cd '0-9')"
+            if [ -n "$cand" ] && kill -0 "$cand" 2>/dev/null; then
+                node_pid="$cand"
+                break
+            fi
+        fi
+        if ! kill -0 "$launch_pid" 2>/dev/null; then
+            break
+        fi
+    done
+    if [ -z "$node_pid" ] && kill -0 "$launch_pid" 2>/dev/null; then
+        if grep -qa "index.js" "/proc/${launch_pid}/cmdline" 2>/dev/null; then
+            node_pid="$launch_pid"
+            echo "$node_pid" > "$PID_FILE" 2>/dev/null || true
+        fi
+    fi
+    if [ -z "$node_pid" ]; then
+        rm -f "$LAUNCH_PID_FILE" 2>/dev/null || true
+        fatal "进程未在 10 秒内就绪（主服务 HTTP 端口 ${HTTP_PORT} 可能被占用）"
+    fi
+    sleep 0.5
+    if ! kill -0 "$node_pid" 2>/dev/null; then
+        rm -f "$LAUNCH_PID_FILE" "$PID_FILE" 2>/dev/null || true
+        fatal "进程启动后立即退出"
+    fi
+    log "  PID=${node_pid}"
+    log "=== 启动成功：主服务 HTTP ${HTTP_PORT} / 默认反向代理 HTTPS ${HTTPS_PORT} ==="
+    exit 0
+}
+
+# ============================================================
+# restart（总后台「重启应用」调用：停止后重新启动）
+# ============================================================
+restart() {
+    load_runtime_config
+    debug_env "restart"
+    log "=== RESTART ==="
+    stop_processes
+    log "  正在重新启动应用..."
+    exec bash "$SELF_PATH" start
+}
+
+# ============================================================
+# stop
+# ============================================================
+stop() {
+    load_runtime_config
+    debug_env "stop"
+    log "=== STOP ==="
+    stop_processes
+    log "=== 已停止 ==="
+    exit 0
+}
+
+# ============================================================
+# status（0=运行中，3=未运行）
+# ============================================================
+status() {
+    load_runtime_config
+    # 仅当监听配置端口的进程确属本应用时才判定为运行中，避免其他程序占用端口造成误报
+    if [ -f "$PID_FILE" ]; then
+        local pid
+        pid="$(cat "$PID_FILE" 2>/dev/null | tr -cd '0-9')"
+        if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+            exit 0
+        fi
+    fi
+    if command -v ss >/dev/null 2>&1; then
+        local port p
+        for port in "$HTTPS_PORT" "$HTTP_PORT"; do
+            for p in $(listening_pids_for_port "$port"); do
+                if is_app_process "$p"; then
+                    exit 0
+                fi
+            done
+        done
+    fi
+    exit 3
+}
+
+# ============================================================
+# uninstall（停止服务并清理运行时文件；用户数据由 uninstall_callback 按向导处理）
+# ============================================================
+uninstall() {
+    load_runtime_config
+    debug_env "uninstall"
+    log "=== UNINSTALL ==="
+    stop_processes
+    rm -f "$LAUNCH_PID_FILE" "$PID_FILE" 2>/dev/null || true
+    # 清理运行时日志/备份（数据库、上传图片保留）
+    rm -rf "$LOG_DIR" 2>/dev/null || true
+    rm -f "$CONF_FILE" 2>/dev/null || true
+    if [ -L /var/apps/com.haozi.lottery ]; then
+        rm -f /var/apps/com.haozi.lottery 2>/dev/null || true
+    fi
+    log "  用户数据保留在: ${DATA_DIR}（由卸载回调按向导处理数据库）"
+    log "=== UNINSTALL 完成 ==="
+    exit 0
+}
+
+# ============================================================
+# upgrade（升级前备份数据库与配置）
+# ============================================================
+upgrade() {
+    load_runtime_config
+    debug_env "upgrade"
+    log "=== UPGRADE 升级前备份 ==="
+    prepare_dirs
+    local stamp
+    stamp="$(date '+%Y%m%d_%H%M%S')"
+    if [ -f "$DB_PATH" ] && [ -s "$DB_PATH" ]; then
+        mkdir -p "${VAR_DIR}/backups" "${DATA_DIR}/backups" 2>/dev/null || true
+        cp "$DB_PATH" "${VAR_DIR}/backups/huodong_pre_upgrade_${stamp}.db" 2>/dev/null && \
+            log "  已备份数据库到 ${VAR_DIR}/backups/" || log "  WARN: 备份数据库到 VAR_DIR 失败"
+        cp "$DB_PATH" "${DATA_DIR}/backups/huodong_pre_upgrade_${stamp}.db" 2>/dev/null || true
+        ls -t "${VAR_DIR}/backups"/huodong_*.db 2>/dev/null | tail -n +6 | xargs -r rm -f 2>/dev/null || true
+        ls -t "${DATA_DIR}/backups"/huodong_*.db 2>/dev/null | tail -n +6 | xargs -r rm -f 2>/dev/null || true
+        chown -R "$RUN_USER:$RUN_GROUP" "${DATA_DIR}/backups" 2>/dev/null || true
+    else
+        log "  INFO: 数据库不存在或为空，跳过备份"
+    fi
+    if [ -f "$CONF_FILE" ]; then
+        cp "$CONF_FILE" "${CONF_FILE}.bak.${stamp}" 2>/dev/null || true
+    fi
+    log "=== UPGRADE 备份完成 ==="
+    exit 0
+}
+
+case "$1" in
+    start)     start ;;
+    stop)      stop ;;
+    restart)   restart ;;
+    status)    status ;;
+    uninstall) uninstall ;;
+    upgrade)   upgrade ;;
+    *)         echo "用法: $0 {start|stop|restart|status|uninstall|upgrade}" >&2; exit 1 ;;
+esac

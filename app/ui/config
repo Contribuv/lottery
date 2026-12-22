@@ -1,0 +1,15 @@
+{
+    ".url": {
+        "com.haozi.lottery.main": {
+            "title": "抽奖活动",
+            "desc": "抽奖与活动运营平台",
+            "icon": "images/icon-{0}.png",
+            "type": "iframe",
+            "protocol": "",
+            "gatewaySocket": "app.sock",
+            "gatewayPrefix": "/app/com.haozi.lottery",
+            "url": "/app/com.haozi.lottery/admin/",
+            "allUsers": false
+        }
+    }
+}

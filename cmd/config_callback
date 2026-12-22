@@ -1,0 +1,71 @@
+#!/bin/bash
+### 应用设置修改后回调：保存新配置并停止旧进程以便按新端口重启
+
+if [ -n "${TRIM_PKGVAR:-}" ]; then
+    VAR_DIR="${TRIM_PKGVAR}"
+else
+    VAR_DIR="/tmp/com.haozi.lottery/var"
+fi
+if [ -n "${TRIM_DATA_SHARE_PATHS:-}" ]; then
+    _SHARE_BASE="${TRIM_DATA_SHARE_PATHS%%:*}"
+    DATA_DIR="${_SHARE_BASE}/data"
+elif [ -n "${TRIM_PKGVAR:-}" ]; then
+    DATA_DIR="${TRIM_PKGVAR}/data"
+else
+    DATA_DIR="/tmp/com.haozi.lottery/data"
+fi
+mkdir -p "$VAR_DIR/logs" "$DATA_DIR" 2>/dev/null || true
+LOG="${VAR_DIR}/logs/config.log"
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] === CONFIG CALLBACK ===" >> "$LOG"
+env | grep -E '^(TRIM_|wizard_)' | sort >> "$LOG" 2>/dev/null || true
+
+CONF_FILE="${VAR_DIR}/app.conf"
+HTTPS_PORT_VALUE="16688"
+HTTP_PORT_VALUE="16689"
+SITE_URL_VALUE=""
+if [ -f "$CONF_FILE" ]; then
+    . "$CONF_FILE" 2>/dev/null || true
+fi
+
+valid_port() {
+    case "${1:-}" in ''|*[!0-9]*) return 1 ;; esac
+    [ "$1" -ge 1 ] && [ "$1" -le 65535 ]
+}
+
+H="${wizard_https_port:-${HTTPS_PORT_VALUE:-16688}}"
+P="${wizard_http_port:-${HTTP_PORT_VALUE:-16689}}"
+U="${SITE_URL_VALUE:-}"
+valid_port "$H" || H="16688"
+valid_port "$P" || P="16689"
+if [ -n "${wizard_site_url+x}" ]; then
+    U="$wizard_site_url"
+fi
+U="$(printf '%s' "$U" | tr -d "'\\r\\n")"
+
+printf "HTTPS_PORT_VALUE='%s'\nHTTP_PORT_VALUE='%s'\nSITE_URL_VALUE='%s'\n" "$H" "$P" "$U" > "$CONF_FILE"
+chmod 644 "$CONF_FILE" 2>/dev/null || true
+echo "  已更新端口配置：HTTPS=${H} / HTTP=${P}" >> "$LOG"
+
+# 停止正在运行的旧进程，使新配置在下次启动时生效
+PID_FILE="${DATA_DIR}/server.pid"
+if [ -f "$PID_FILE" ]; then
+    PID="$(cat "$PID_FILE" 2>/dev/null | tr -cd '0-9')"
+    if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then
+        kill "$PID" 2>/dev/null || true
+        for _ in 1 2 3 4 5 6 7 8; do
+            kill -0 "$PID" 2>/dev/null || break
+            sleep 0.25
+        done
+        kill -9 "$PID" 2>/dev/null || true
+        echo "  已停止旧进程 PID=${PID}，等待按新配置重启" >> "$LOG"
+    fi
+    rm -f "$PID_FILE" 2>/dev/null || true
+fi
+if [ -f "${VAR_DIR}/launcher.pid" ]; then
+    LPID="$(cat "${VAR_DIR}/launcher.pid" 2>/dev/null | tr -cd '0-9')"
+    [ -n "$LPID" ] && kill -9 "$LPID" 2>/dev/null || true
+    rm -f "${VAR_DIR}/launcher.pid" 2>/dev/null || true
+fi
+
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] config_callback done" >> "$LOG"
+exit 0

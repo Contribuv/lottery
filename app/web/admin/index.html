@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="red">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101828">
+  <title>总后台 · 抽奖活动</title>
+  <meta name="robots" content="noindex,nofollow">
+  <link rel="icon" href="/app/com.haozi.lottery/static/shared/favicon.png" type="image/png">
+  <link rel="stylesheet" href="/app/com.haozi.lottery/static/shared/base.css">
+  <link rel="stylesheet" href="/app/com.haozi.lottery/static/admin/admin.css">
+  <script src="/app/com.haozi.lottery/static/shared/theme.js"></script>
+</head>
+<body class="admin">
+  <!-- 启动验证 -->
+  <div id="boot-view" class="boot-view">
+    <span class="spinner"></span>
+    <span>正在验证管理员身份…</span>
+  </div>
+
+  <!-- 未授权 / 非管理员（网关访问校验未通过时显示） -->
+  <div id="gate-view" class="gate-wrap" hidden>
+    <div class="gate-card">
+      <div class="gate-brand">
+        <span class="gate-brand-text">抽奖活动 <span>总后台</span></span>
+      </div>
+      <h1 id="gate-title">无法访问总后台</h1>
+      <p class="gate-desc" id="gate-desc"></p>
+      <div class="gate-tips" id="gate-tips"></div>
+      <div class="gate-actions">
+        <button class="btn btn-primary" type="button" id="gate-reload">重新验证身份</button>
+        <a class="btn btn-ghost" href="/m/">前往活动后台</a>
+        <button class="btn btn-ghost" type="button" data-theme-trigger title="外观设置"><span class="ico" data-icon="palette"></span>外观</button>
+      </div>
+      <div class="gate-note">总后台仅对飞牛 fnOS 管理员开放，需从桌面应用入口进入。</div>
+    </div>
+  </div>
+
+  <!-- 总后台主体 -->
+  <div id="app-view" class="ad-shell" hidden>
+    <aside class="ad-side">
+      <a class="brand ad-brand" href="#/overview">
+        <span class="ad-brand-text">
+          <span class="brand-name">抽奖活动</span>
+          <span class="brand-sub">总后台</span>
+        </span>
+      </a>
+      <nav class="ad-nav" aria-label="总后台导航">
+        <div class="ad-nav-label">运营</div>
+        <a href="#/overview" data-nav="overview"><span class="ico" data-icon="overview"></span><span>概览</span></a>
+        <a href="#/merchants" data-nav="merchants"><span class="ico" data-icon="store"></span><span>商户管理</span></a>
+        <a href="#/events" data-nav="events"><span class="ico" data-icon="calendar"></span><span>活动总览</span></a>
+        <a href="#/winners" data-nav="winners"><span class="ico" data-icon="trophy"></span><span>中奖与收货</span></a>
+        <div class="ad-nav-label">系统</div>
+        <a href="#/https" data-nav="https"><span class="ico" data-icon="link"></span><span>反向代理</span></a>
+        <a href="#/settings" data-nav="settings"><span class="ico" data-icon="settings"></span><span>系统设置</span></a>
+        <div class="ad-nav-label">帮助</div>
+        <a href="#/guide" data-nav="guide"><span class="ico" data-icon="book"></span><span>使用说明</span></a>
+        <a href="#/feedback" data-nav="feedback"><span class="ico" data-icon="send"></span><span>反馈建议</span></a>
+      </nav>
+      <div class="ad-side-foot">
+        <div class="ad-user">
+          <div class="ad-avatar" id="side-avatar">管</div>
+          <div class="ad-user-meta">
+            <b id="side-name">管理员</b>
+            <span id="side-account">—</span>
+          </div>
+        </div>
+        <div class="ad-side-note">飞牛 fnOS 管理员</div>
+      </div>
+    </aside>
+
+    <div class="ad-main">
+      <header class="ad-topbar">
+        <div class="ad-topbar-title" id="page-title">概览</div>
+        <div class="ad-topbar-right">
+          <span class="ad-admin-chip" id="top-admin">管理员</span>
+          <button class="btn btn-ghost btn-sm ad-topbar-btn" type="button" data-theme-trigger title="外观设置" aria-label="外观设置">
+            <span class="ico" data-icon="palette"></span><span class="btn-label">外观</span>
+          </button>
+          <button class="btn btn-ghost btn-sm ad-topbar-btn" type="button" id="btn-refresh" title="刷新当前页面" aria-label="刷新当前页面">
+            <span class="ico" data-icon="refresh"></span><span class="btn-label">刷新</span>
+          </button>
+        </div>
+      </header>
+      <main id="view" class="ad-view" aria-live="polite"></main>
+    </div>
+  </div>
+
+  <script src="/app/com.haozi.lottery/static/vendor/qrcode.js"></script>
+  <script src="/app/com.haozi.lottery/static/vendor/qrcode_UTF8.js"></script>
+  <script src="/app/com.haozi.lottery/static/shared/ui.js"></script>
+  <script src="/app/com.haozi.lottery/static/admin/admin.js"></script>
+</body>
+</html>

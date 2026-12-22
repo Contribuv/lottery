@@ -1,0 +1,14 @@
+#!/bin/bash
+### 应用设置修改前回调：记录环境信息
+
+if [ -n "${TRIM_PKGVAR:-}" ]; then
+    VAR_DIR="${TRIM_PKGVAR}"
+else
+    VAR_DIR="/tmp/com.haozi.lottery/var"
+fi
+mkdir -p "$VAR_DIR/logs" 2>/dev/null || true
+LOG="${VAR_DIR}/logs/config.log"
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] === CONFIG INIT ===" >> "$LOG"
+env | grep -E '^(TRIM_|wizard_)' | sort >> "$LOG" 2>/dev/null || true
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] config_init done" >> "$LOG"
+exit 0
