@@ -354,6 +354,11 @@
     if (!d) return '—';
     return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   }
+  function renderDateTimeValue(v) {
+    const s = String(v || '').trim();
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(s);
+    return m ? `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}` : s;
+  }
   function toLocalInput(v) {
     const d = toDate(v);
     if (!d) return '';
@@ -701,7 +706,7 @@
     const b = datetimeInputBounds();
     const value = validDateTimeInput(opts.value) ? String(opts.value || '') : '';
     return `<div class="dt-field" data-dt-field>
-      <input class="input dt-input"${opts.id ? ` id="${esc(opts.id)}"` : ''}${opts.name ? ` name="${esc(opts.name)}"` : ''} type="text" value="${esc(value)}" placeholder="${esc(opts.placeholder || '点击选择日期和时间')}" readonly autocomplete="off" inputmode="none" data-dt-input data-dt-min="${b.min}" data-dt-max="${b.max}"${opts.disabled ? ' disabled' : ''}>
+      <input class="input dt-input"${opts.id ? ` id="${esc(opts.id)}"` : ''}${opts.name ? ` name="${esc(opts.name)}"` : ''} type="text" value="${esc(renderDateTimeValue(value))}" placeholder="${esc(opts.placeholder || '点击选择日期和时间')}" readonly autocomplete="off" inputmode="none" data-dt-input data-dt-value="${esc(value)}" data-dt-min="${b.min}" data-dt-max="${b.max}"${opts.disabled ? ' disabled' : ''}>
       <span class="dt-cal" aria-hidden="true">${icon('calendar', 15)}</span>
       <div class="dt-panel" hidden></div>
     </div>`;
@@ -736,7 +741,8 @@
     return st;
   }
   function dtSetValue(st, value) {
-    st.input.value = value || '';
+    st.input.value = renderDateTimeValue(value);
+    st.input.dataset.dtValue = value || '';
     st.input.dispatchEvent(new Event('input', { bubbles: true }));
     st.input.dispatchEvent(new Event('change', { bubbles: true }));
   }
@@ -755,7 +761,7 @@
     const st = dtState(input);
     if (!st) return;
     const now = new Date();
-    const p = dtParts(input.value) || { y: now.getFullYear(), mo: now.getMonth() + 1, h: now.getHours(), mi: now.getMinutes() };
+    const p = dtParts(st.input.dataset.dtValue || st.input.value) || { y: now.getFullYear(), mo: now.getMonth() + 1, h: now.getHours(), mi: now.getMinutes() };
     st.viewY = p.y; st.viewM = p.mo; st.hour = p.h; st.minute = p.mi;
     dtActive = st;
     dtRender(st);
@@ -766,7 +772,7 @@
   }
   function dtRender(st) {
     const yr = dtYears();
-    const sel = dtParts(st.input.value);
+    const sel = dtParts(st.input.dataset.dtValue || st.input.value);
     const now = new Date();
     let yearOpts = '', monthOpts = '', hourOpts = '', minuteOpts = '';
     for (let y = yr.minY; y <= yr.maxY; y++) yearOpts += `<option value="${y}"${y === st.viewY ? ' selected' : ''}>${y}</option>`;
@@ -851,7 +857,7 @@
     else return;
     if (part === 'year' || part === 'month') dtRender(st);
     else {
-      const cur = dtParts(st.input.value);
+      const cur = dtParts(st.input.dataset.dtValue || st.input.value);
       if (cur) dtSetValue(st, dtString(cur.y, cur.mo, cur.d, st.hour, st.minute));
     }
   }

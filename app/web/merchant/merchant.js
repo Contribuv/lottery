@@ -863,9 +863,13 @@
       const subtitle = qs('#ev-subtitle', form).value.trim();
       const description = qs('#ev-desc', form).value.trim();
       const rulesText = qs('#ev-rules', form).value.trim();
-      const startVal = qs('#ev-start', form).value;
-      const endVal = qs('#ev-end', form).value;
-      const drawVal = drawInput.disabled ? '' : drawInput.value;
+      const dtVal = (sel) => {
+        const n = qs(sel, form);
+        return n ? (n.dataset.dtValue || n.value) : '';
+      };
+      const startVal = dtVal('#ev-start');
+      const endVal = dtVal('#ev-end');
+      const drawVal = drawInput.disabled ? '' : dtVal('#ev-draw');
       const requireSms = qs('#ev-sms', form).checked;
       const deliveryMode = form.querySelector('input[name="delivery_mode"]:checked').value;
 
