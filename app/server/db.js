@@ -12,6 +12,8 @@ function openDb(dbPath) {
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec('PRAGMA busy_timeout = 5000;');
   migrate(db);
+  // 首次初始化数据库时记录安装时间，作为活动日期时间可选范围的起点
+  ensureInstalledAt(db);
   return db;
 }
 
@@ -260,6 +262,43 @@ function setSetting(db, key, value) {
   ).run(key, JSON.stringify(value), nowIso());
 }
 
+// 安装时间：首次初始化数据库时写入；老版本升级时取已有记录中最早的时间作为近似安装时间
+function ensureInstalledAt(db) {
+  const saved = getSetting(db, 'installed_at', '');
+  const savedMs = saved ? new Date(saved).getTime() : NaN;
+  if (Number.isFinite(savedMs) && savedMs > 0) return saved;
+  let t = Date.now();
+  try {
+    const row = db
+      .prepare(
+        `SELECT MIN(ts) AS ts FROM (
+           SELECT created_at AS ts FROM merchants
+           UNION ALL SELECT created_at AS ts FROM events
+           UNION ALL SELECT joined_at AS ts FROM participants
+         ) WHERE ts IS NOT NULL AND ts <> ''`
+      )
+      .get();
+    const ms = row && row.ts ? new Date(row.ts).getTime() : NaN;
+    if (Number.isFinite(ms) && ms > 0 && ms < t) t = ms;
+  } catch (_) {}
+  const at = new Date(t).toISOString();
+  setSetting(db, 'installed_at', at);
+  return at;
+}
+
+// 活动日期时间可选范围：从应用安装时间起，最长 100 年
+// 按分钟向下取整，与前端分钟精度的日期时间输入保持一致，避免安装秒数造成边界差
+function getDateBounds(db) {
+  const installedAt = ensureInstalledAt(db);
+  const base = new Date(installedAt);
+  const baseMs = Number.isFinite(base.getTime()) ? base.getTime() : Date.now();
+  const minMs = Math.floor(baseMs / 60000) * 60000;
+  const end = new Date(minMs);
+  end.setFullYear(end.getFullYear() + 100);
+  const maxMs = Math.floor(end.getTime() / 60000) * 60000;
+  return { installed_at: installedAt, minMs, maxMs };
+}
+
 function defaultSmsConfig() {
   return {
     enabled: false,
@@ -337,6 +376,8 @@ module.exports = {
   setSetting,
   getConfig,
   saveConfig,
+  getDateBounds,
+  ensureInstalledAt,
   defaultConfig,
   defaultSmsConfig,
 };

@@ -575,7 +575,7 @@ select.cs-native { display: none !important; }
   transition: transform 0.16s ease, color 0.16s ease;
 }
 html[data-mode="dark"] .cs-arrow { color: #98a2b3; }
-.cs.dt-sel .cs-arrow { right: 6px; }
+.cs.dt-sel .cs-arrow { right: 7px; }
 .cs[aria-expanded="true"] .cs-arrow { transform: translateY(-50%) rotate(180deg); }
 .cs[aria-expanded="true"] { border-color: var(--focus-ring); box-shadow: 0 0 0 3px var(--focus-halo); }
 .cs.is-disabled,
@@ -652,26 +652,26 @@ html[data-mode="dark"] .cs-arrow { color: #98a2b3; }
 }
 .dt-panel {
   position: absolute; top: calc(100% + 6px); left: 0; z-index: 60;
-  width: 282px; max-width: calc(100vw - 32px); padding: 10px;
-  background: var(--card); border: 1px solid var(--line-2); border-radius: 8px;
-  box-shadow: 0 10px 28px rgba(16, 24, 40, 0.18); color: var(--ink); font-size: 13px;
+  width: 304px; max-width: calc(100vw - 32px); padding: 12px 12px 11px;
+  background: var(--card); border: 1px solid var(--line-2); border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(16, 24, 40, 0.2); color: var(--ink); font-size: 13px;
 }
 .dt-panel.is-above { top: auto; bottom: calc(100% + 6px); }
-.dt-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
-.dt-selects { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
-.dt-sel { width: auto; min-height: 30px; padding: 4px 22px 4px 7px; font-size: 12.5px; background-position: right 6px center; }
+.dt-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.dt-selects { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
+.dt-sel { width: auto; min-height: 30px; padding: 4px 24px 4px 9px; font-size: 12.5px; background-position: right 7px center; }
 .dt-nav, .dt-now {
   border: 1px solid var(--control-line); background: var(--card); color: var(--ink-2);
-  border-radius: var(--radius-sm); min-height: 28px; padding: 3px 8px; font-size: 12px; cursor: pointer;
+  border-radius: var(--radius-sm); min-height: 28px; padding: 3px 9px; font-size: 12px; line-height: 1.5; cursor: pointer;
 }
 .dt-nav:hover:not([disabled]), .dt-now:hover { background: var(--card-2); border-color: var(--control-line-hover); color: var(--ink); }
 .dt-nav[disabled] { opacity: 0.45; cursor: not-allowed; }
 .dt-week, .dt-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
-.dt-week { margin-bottom: 4px; color: var(--muted); font-size: 11.5px; text-align: center; }
+.dt-week { margin-bottom: 6px; color: var(--muted); font-size: 11.5px; letter-spacing: 0.5px; text-align: center; }
 .dt-week span { padding: 3px 0; }
 .dt-day {
-  display: inline-flex; align-items: center; justify-content: center; height: 30px; padding: 0;
-  border: 1px solid transparent; border-radius: 5px; background: transparent;
+  display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0;
+  border: 1px solid transparent; border-radius: 6px; background: transparent;
   color: var(--ink-2); font-size: 12.5px; cursor: pointer;
 }
 .dt-day:hover:not([disabled]):not(.is-blank) { background: var(--soft-bg); border-color: var(--line-2); }
@@ -679,12 +679,16 @@ html[data-mode="dark"] .cs-arrow { color: #98a2b3; }
 .dt-day.is-today { border-color: var(--line-strong); }
 .dt-day.is-picked, .dt-day.is-picked:hover { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
 .dt-day[disabled] { color: var(--ink-3); opacity: 0.35; cursor: not-allowed; }
-.dt-time { display: flex; align-items: center; gap: 5px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
-.dt-time-label { color: var(--muted); font-size: 12px; margin-right: 2px; }
+.dt-time { display: flex; align-items: center; gap: 7px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.dt-time-label { color: var(--muted); font-size: 12px; margin-right: 3px; }
 .dt-time .dt-sel { min-width: 54px; }
 .dt-now { margin-left: auto; }
-.dt-foot { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
-.dt-range { flex: 1 1 auto; color: var(--muted); font-size: 11.5px; }
+.dt-foot {
+  display: flex; flex-direction: column; align-items: stretch; gap: 8px;
+  margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line);
+}
+.dt-range { color: var(--muted); font-size: 11.5px; line-height: 1.55; letter-spacing: 0.1px; }
+.dt-foot-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 
 /* 原生勾选 / 单选 / 文件控件，统一品牌强调色与可见边线 */
 input[type="checkbox"], input[type="radio"] {

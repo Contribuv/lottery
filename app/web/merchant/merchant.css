@@ -458,6 +458,22 @@ body.merchant { background: var(--bg); }
 }
 .ms-tabs .tab.active .tab-count { background: var(--brand-soft); color: var(--brand-deep); }
 
+/* 标签页说明条（活动中奖与发货） */
+.tab-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.tab-note-ico { display: inline-flex; flex: 0 0 auto; margin-top: 2px; color: var(--brand-deep); }
+
 /* ---------- 分享卡 ---------- */
 .share-card {
   display: grid;

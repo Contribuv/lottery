@@ -19,7 +19,7 @@ const {
   fmtLocal,
   maskName,
 } = require('./util');
-const { tx, getConfig } = require('./db');
+const { tx, getConfig, getDateBounds } = require('./db');
 const { isSmsReady } = require('./sms');
 
 const EVENT_TYPES = ['wheel', 'scratch', 'shake', 'countdown'];
@@ -87,9 +87,10 @@ function normalizeEventPayload(db, cfg, body, existing, participantCount) {
   }
   // 旧字段保留同步，仅作兼容展示
   out.collect_address = out.delivery_mode === 'express' ? 1 : 0;
-  out.start_at = parseDateInput(body.start_at, '开始时间');
-  out.end_at = parseDateInput(body.end_at, '结束时间');
-  out.draw_at = parseDateInput(body.draw_at, '开奖时间');
+  const bounds = getDateBounds(db);
+  out.start_at = parseDateInput(body.start_at, '开始时间', bounds);
+  out.end_at = parseDateInput(body.end_at, '结束时间', bounds);
+  out.draw_at = parseDateInput(body.draw_at, '开奖时间', bounds);
   if (out.start_at && out.end_at && new Date(out.end_at) <= new Date(out.start_at)) {
     throw new HttpError(400, '结束时间必须晚于开始时间');
   }
@@ -1170,6 +1171,7 @@ function listAllWinners(db, opts = {}) {
   if (opts.addressOnly) where.push("p.receive_method = 'express' AND p.address_json IS NOT NULL");
   if (opts.unfilled) where.push("(p.receive_method = '' OR (p.receive_method = 'express' AND p.address_json IS NULL))");
   if (opts.unshipped) where.push("p.shipped = 0 AND ((p.receive_method = 'express' AND p.address_json IS NOT NULL) OR p.receive_method = 'onsite')");
+  if (opts.shipped) where.push('p.shipped = 1');
   if (opts.eventId) { where.push('p.event_id = ?'); args.push(opts.eventId); }
   if (opts.q) {
     where.push("(p.name LIKE ? ESCAPE '\\' OR p.phone LIKE ? ESCAPE '\\' OR e.title LIKE ? ESCAPE '\\' OR p.address_json LIKE ? ESCAPE '\\')");

@@ -1365,7 +1365,7 @@
 
     view.innerHTML = `
       <div class="page-head">
-        <div><p>查看全部活动的中奖结果，跟进领取方式、收货地址与奖品发放。</p></div>
+        <div><p>全局发货台：集中查看全部活动的中奖结果，跟进领取方式、收货地址与奖品发放；单个活动内的发货登记可在活动后台「中奖与发货」完成。</p></div>
         <div class="page-head-actions">
           <button class="btn btn-ghost" type="button" id="btn-winners-refresh">${U.icon('refresh', 14)}刷新</button>
           <button class="btn btn-primary" type="button" id="btn-winners-export">${U.icon('download', 14)}导出 CSV</button>
@@ -2662,8 +2662,8 @@
             </div>
             <h4 class="guide-sub">两套后台，各自管什么</h4>
             <ul class="docs-list">
-              <li><b>总后台</b>（当前页面）：由飞牛 fnOS 管理员通过统一网关进入，管理用户、查看全部活动与中奖收货、配置域名与 HTTPS、短信与系统信息。</li>
-              <li><b>活动后台</b>（<span class="mono">/m/</span>）：负责人用账号登录，管理自己的活动、奖品、预录名单、参与结果与分享链接。</li>
+              <li><b>总后台</b>（当前页面）：由飞牛 fnOS 管理员通过统一网关进入，管理用户、查看全部活动与「中奖与收货」全局发货台、配置域名与 HTTPS、短信与系统信息。</li>
+              <li><b>活动后台</b>（<span class="mono">/m/</span>）：负责人用账号登录，管理自己的活动、奖品、预录名单、参与结果、活动内「中奖与发货」与分享链接。</li>
               <li><b>参与页与大屏</b>：参与者打开 <span class="mono">/j/活动码</span> 抽奖，大屏 <span class="mono">/screen/活动码?key=...</span> 公开展示。</li>
             </ul>
             <div class="callout warn"><b>总后台不要暴露到公网。</b>总后台只接受飞牛统一网关的管理员身份，地址 <span class="mono">${esc(gatewayPrefix)}/admin/</span> 仅能从飞牛桌面进入，切勿在 Lucky / Nginx 中转发这个路径。</div>
@@ -2681,7 +2681,7 @@
               <li><b>新增用户。</b>左侧「用户管理」「新增用户」，填写账号与密码，这就是活动后台的登录账号。</li>
               <li><b>用负责人身份创建活动。</b>打开 <span class="mono">/m/</span> 登录活动后台，新建活动，选玩法、参与方式、时间，再添加奖品与库存。</li>
               <li><b>分享参与链接。</b>在活动详情复制参与链接或二维码发给参与者，需要现场展示时打开活动大屏。</li>
-              <li><b>登记中奖发放。</b>回到总后台「中奖与收货」，按快递或线下方式登记发货与核销，并导出汇总 CSV。</li>
+              <li><b>登记中奖发放。</b>在活动后台该活动的「中奖与发货」标签内按快递或线下方式登记发货与核销；需要跨活动统一处理或汇总时，再到总后台「中奖与收货」（全局发货台）筛选并导出 CSV。</li>
               <li><b>需要外网访问时</b>，再看下面「选哪种公网方案」，内置反向代理最省事。</li>
             </ol>
           </div>

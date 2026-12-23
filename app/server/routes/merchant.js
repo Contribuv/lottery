@@ -29,7 +29,7 @@ const {
   destroyMerchantSession,
   requireMerchant,
 } = require('../auth');
-const { getConfig } = require('../db');
+const { getConfig, getDateBounds } = require('../db');
 const { isSmsReady, issueSmsCode, verifySmsCode } = require('../sms');
 const services = require('../services');
 
@@ -197,9 +197,12 @@ function register(router, { db, cfg }) {
     const session = requireMerchant(db, req);
     const m = db.prepare('SELECT * FROM merchants WHERE id = ?').get(session.merchantId);
     const conf = getConfig(db, cfg);
+    const dbBounds = getDateBounds(db);
     sendJson(res, 200, {
       merchant: merchantView(m),
       site: { site_url: conf.site_url || '', site_title: conf.site_title, sms_ready: cfg.SMS_DEBUG || isSmsReady(conf.sms) },
+      // 活动日期时间可选范围：应用安装时间起最长 100 年（毫秒时间戳，前端按本地时区展示）
+      date_bounds: { min_ms: dbBounds.minMs, max_ms: dbBounds.maxMs, installed_at: dbBounds.installed_at },
     });
   });
 
@@ -428,6 +431,26 @@ function register(router, { db, cfg }) {
     const ev = ownedEvent(session, params.id);
     const rows = services.exportParticipantsCsv(db, ev);
     sendCsv(res, `${ev.title}-参与名单.csv`, rows);
+  });
+
+  // 本活动中奖与发货导出：仅本活动中奖记录，筛选条件与列表保持一致
+  router.get('/api/merchant/events/:id/winners/export', (req, res, params) => {
+    const session = requireMerchant(db, req);
+    const ev = ownedEvent(session, params.id);
+    const q = req.query || {};
+    const rows = services.exportWinnersCsv(db, {
+      eventId: ev.id,
+      method: q.method === 'express' || q.method === 'onsite' ? q.method : '',
+      pendingMethod: q.pending_method === '1',
+      needAddress: q.need_address === '1',
+      addressOnly: q.address_only === '1',
+      unfilled: q.unfilled === '1',
+      unshipped: q.unshipped === '1',
+      shipped: q.shipped === '1',
+      q: String(q.q || '').trim().slice(0, 40),
+      limit: 2000,
+    });
+    sendCsv(res, `${ev.title}-中奖与发货.csv`, rows);
   });
 }
 

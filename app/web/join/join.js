@@ -60,6 +60,132 @@
     S.panelTick = null;
   }
 
+  // ---------- App 外壳：顶部状态、抽屉与底部导航 ----------
+  const DRAWERS = {
+    prizes: { section: '#prizes-section', btn: '#prizes-toggle', body: '#prizes-body' },
+    desc: { section: '#desc-section', btn: '#desc-toggle', body: '#desc-body' },
+    rules: { section: '#rules-section', btn: '#rules-toggle', body: '#rules-body' },
+  };
+
+  function setDrawer(key, open) {
+    const d = DRAWERS[key];
+    if (!d) return;
+    const sec = qs(d.section);
+    const btn = qs(d.btn);
+    const body = qs(d.body);
+    if (!sec || !btn || !body) return;
+    const willOpen = !!open && !sec.hidden;
+    sec.classList.toggle('is-open', willOpen);
+    btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    body.hidden = !willOpen;
+  }
+
+  function isDrawerOpen(key) {
+    const d = DRAWERS[key];
+    const body = d && qs(d.body);
+    return !!(body && !body.hidden);
+  }
+
+  // 桌面宽屏独立自适应：宽屏取消手机外壳改为双栏布局并默认展开抽屉，移动端保持 App 化单列与底部导航
+  const WIDE_MQ = window.matchMedia('(min-width: 960px)');
+  let wideMode = WIDE_MQ.matches;
+
+  function applyLayoutMode() {
+    if (!S.event) return;
+    setDrawer('prizes', wideMode);
+    setDrawer('desc', wideMode);
+    setDrawer('rules', wideMode);
+    if (wideMode) syncTabFromDrawers();
+    else setActiveTab('draw');
+  }
+
+  function bindLayoutMode() {
+    const onWideChange = (e) => {
+      const next = !!e.matches;
+      if (next === wideMode) return;
+      wideMode = next;
+      applyLayoutMode();
+    };
+    if (typeof WIDE_MQ.addEventListener === 'function') WIDE_MQ.addEventListener('change', onWideChange);
+    else if (typeof WIDE_MQ.addListener === 'function') WIDE_MQ.addListener(onWideChange);
+  }
+
+  function setActiveTab(name) {
+    document.querySelectorAll('.app-tab').forEach((b) => {
+      const on = !!name && b.dataset.tab === name;
+      b.classList.toggle('is-active', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+  }
+
+  function syncTabFromDrawers() {
+    if (isDrawerOpen('desc') || isDrawerOpen('rules')) setActiveTab('rules');
+    else if (isDrawerOpen('prizes')) setActiveTab('prizes');
+    else setActiveTab('draw');
+  }
+
+  function setTabbar(show) {
+    const bar = qs('#app-tabbar');
+    if (bar) bar.hidden = !show;
+    if (!show) setActiveTab('');
+  }
+
+  function scrollMainTop() {
+    const main = qs('.join-main');
+    if (main && typeof main.scrollTo === 'function') main.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function revealSection(node) {
+    if (!node) return;
+    try { node.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) { node.scrollIntoView(); }
+  }
+
+  function openDrawer(key) {
+    setDrawer(key, true);
+    revealSection(qs(DRAWERS[key].section));
+  }
+
+  function bindAppNav() {
+    const bar = qs('#app-tabbar');
+    if (bar) {
+      bar.addEventListener('click', (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest('.app-tab') : null;
+        if (!btn || !S.event) return;
+        const tab = btn.dataset.tab;
+        if (tab === 'draw') {
+          setActiveTab('draw');
+          scrollMainTop();
+        } else if (tab === 'prizes') {
+          if (qs('#prizes-section').hidden) return;
+          openDrawer('prizes');
+          setActiveTab('prizes');
+        } else if (tab === 'rules') {
+          const desc = qs('#desc-section');
+          const rules = qs('#rules-section');
+          const hasDesc = !!(desc && !desc.hidden);
+          const hasRules = !!(rules && !rules.hidden);
+          if (!hasDesc && !hasRules) { toast('本活动暂无活动介绍与规则', 'info'); return; }
+          if (hasDesc) setDrawer('desc', true);
+          if (hasRules) setDrawer('rules', true);
+          setActiveTab('rules');
+          revealSection(hasDesc ? desc : rules);
+        } else if (tab === 'share') {
+          setActiveTab('share');
+          UI.copyWithToast(shareLink(), '活动链接已复制，快分享给朋友吧');
+          after(900, () => { const b = qs('#app-tabbar'); if (b && !b.hidden) syncTabFromDrawers(); });
+        }
+      });
+    }
+    Object.keys(DRAWERS).forEach((key) => {
+      const btn = qs(DRAWERS[key].btn);
+      if (!btn) return;
+      btn.addEventListener('click', () => {
+        setDrawer(key, !isDrawerOpen(key));
+        syncTabFromDrawers();
+      });
+    });
+  }
+
   // ---------- 活动状态 ----------
   function openState(ev, now) {
     if (ev.status === 'draft') return { open: false, tone: 'wait', reason: '活动尚未开始' };
@@ -95,9 +221,10 @@
     const sub = qs('#hero-sub');
     sub.textContent = ev.subtitle || '';
     sub.hidden = !ev.subtitle;
-    const statusText = ev.type === 'countdown' && ev.countdown_settled ? '已开奖' : ev.status === 'running' ? '进行中' : ev.status === 'ended' ? '已结束' : '未开始';
+    const es = UI.eventState(ev);
+    const statusText = es.label;
     const chips = [];
-    chips.push('<span class="ev-chip ev-chip-status st-' + esc(ev.status) + '"><i></i>' + statusText + '</span>');
+    chips.push('<span class="ev-chip ev-chip-status st-' + esc(es.key) + '"><i></i>' + esc(statusText) + '</span>');
     chips.push('<span class="ev-chip">' + typeIcon(ev.type, 12) + esc(ev.type_label || UI.TYPE_LABELS[ev.type] || '') + '</span>');
     chips.push('<span class="ev-chip">' + icon('users', 12) + (Number(ev.participant_count) || 0) + ' 人已参与</span>');
     if (ev.merchant_name) chips.push('<span class="ev-chip">' + icon('store', 12) + esc(ev.merchant_name) + '</span>');
@@ -110,6 +237,13 @@
     const topCode = qs('#top-code');
     topCode.hidden = false;
     topCode.innerHTML = icon('copy', 12) + '活动码 ' + esc(ev.code || CODE);
+    // 顶部状态胶囊（进行中 / 未开始 / 已结束 / 已开奖）
+    const pill = qs('#top-status');
+    if (pill) {
+      pill.hidden = false;
+      pill.className = 'status-pill st-' + es.key;
+      pill.innerHTML = '<i></i><span>' + esc(statusText) + '</span>';
+    }
   }
 
   function prizeRowHtml(p) {
@@ -149,9 +283,11 @@
     const ev = S.event;
     const descSec = qs('#desc-section');
     descSec.hidden = !ev.description;
+    if (!ev.description) setDrawer('desc', false);
     if (ev.description) qs('#desc-text').textContent = ev.description;
     const rulesSec = qs('#rules-section');
     rulesSec.hidden = !ev.rules_text;
+    if (!ev.rules_text) setDrawer('rules', false);
     if (ev.rules_text) qs('#rules-text').textContent = ev.rules_text;
   }
 
@@ -819,7 +955,8 @@
     W.resize = function () {
       const stage = canvas.parentElement;
       const available = (stage && stage.clientWidth) || 320;
-      const cssSize = Math.max(240, Math.min(available, 360));
+      const maxCss = window.innerWidth >= 960 ? 400 : 360;
+      const cssSize = Math.max(240, Math.min(available, maxCss));
       W.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
       W.size = cssSize;
       canvas.style.width = cssSize + 'px';
@@ -836,34 +973,64 @@
       ctx.setTransform(W.dpr, 0, 0, W.dpr, 0, 0);
       ctx.clearRect(0, 0, size, size);
       const cx = size / 2, cy = size / 2;
-      const R = size / 2 - 14;
+      const R = size / 2 - 19;
+      const RING = 12;
       const n = W.sectors.length;
       const arc = Math.PI * 2 / n;
 
-      // 金色外环
+      // 金属外环（金色渐变 + 投影）
       const ring = ctx.createLinearGradient(0, 0, size, size);
-      ring.addColorStop(0, '#ffe9a8'); ring.addColorStop(0.35, '#f3b73f');
-      ring.addColorStop(0.65, '#ffdf8e'); ring.addColorStop(1, '#c98a12');
+      ring.addColorStop(0, '#fff4cc'); ring.addColorStop(0.26, '#f2bb42');
+      ring.addColorStop(0.5, '#ffe9a6'); ring.addColorStop(0.74, '#d99a26');
+      ring.addColorStop(1, '#b5770d');
       ctx.save();
-      ctx.shadowColor = 'rgba(90,45,10,.32)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 6;
-      ctx.beginPath(); ctx.arc(cx, cy, R + 9, 0, Math.PI * 2);
+      ctx.shadowColor = 'rgba(60, 32, 8, .32)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4;
+      ctx.beginPath(); ctx.arc(cx, cy, R + RING, 0, Math.PI * 2);
       ctx.fillStyle = ring; ctx.fill();
       ctx.restore();
+      // 外环描边与内沿高光
+      ctx.beginPath(); ctx.arc(cx, cy, R + RING, 0, Math.PI * 2);
+      ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(120, 72, 8, .45)'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, R + RING - 3, 0, Math.PI * 2);
+      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255, 255, 255, .6)'; ctx.stroke();
+      // 外环灯珠
+      const bulbs = Math.max(12, n * 2);
+      const br = Math.max(1.6, size * 0.0058);
+      for (let i = 0; i < bulbs; i++) {
+        const a = (Math.PI * 2 / bulbs) * i - Math.PI / 2;
+        const bx = cx + Math.cos(a) * (R + RING / 2);
+        const by = cy + Math.sin(a) * (R + RING / 2);
+        ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fillStyle = i % 2 === 0 ? '#fffdf2' : 'rgba(255, 246, 214, .55)';
+        ctx.fill();
+      }
 
       ctx.save();
       ctx.translate(cx, cy);
 
-      // 扇区
+      // 扇区底盘
+      ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fillStyle = '#fffaf0'; ctx.fill();
+
+      // 扇区底色 + 放射高光 + 分割线
       for (let i = 0; i < n; i++) {
         const start = -Math.PI / 2 - arc / 2 + i * arc + W.rotation;
         ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, start, start + arc); ctx.closePath();
         ctx.fillStyle = palette[i % palette.length]; ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.2; ctx.stroke();
+        const glow = ctx.createRadialGradient(0, 0, R * 0.12, 0, 0, R);
+        glow.addColorStop(0, 'rgba(255, 255, 255, .28)');
+        glow.addColorStop(0.5, 'rgba(255, 255, 255, 0)');
+        glow.addColorStop(1, 'rgba(0, 0, 0, .1)');
+        ctx.fillStyle = glow; ctx.fill();
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(start) * R, Math.sin(start) * R);
+        ctx.strokeStyle = 'rgba(255, 255, 255, .6)'; ctx.lineWidth = 1.4; ctx.stroke();
       }
-      ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2);
-      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.stroke();
+      // 白色内圈与细描边
+      ctx.beginPath(); ctx.arc(0, 0, R - 1.5, 0, Math.PI * 2);
+      ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(255, 255, 255, .92)'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, R - 3.6, 0, Math.PI * 2);
+      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(120, 72, 8, .2)'; ctx.stroke();
 
-      // 扇区文字
+      // 扇区文字与图标
       const ns = n <= 6 ? { icon: 22, font: 13, chars: 6, lines: 2 }
         : n <= 10 ? { icon: 17, font: 11.5, chars: 4, lines: 2 }
         : n <= 16 ? { icon: 13, font: 10, chars: 2, lines: 2 }
@@ -872,18 +1039,21 @@
         const sec = W.sectors[i];
         const color = palette[i % palette.length];
         const mid = -Math.PI / 2 + i * arc + W.rotation;
-        const tx = Math.cos(mid) * R * 0.63, ty = Math.sin(mid) * R * 0.63;
+        const tx = Math.cos(mid) * R * 0.62, ty = Math.sin(mid) * R * 0.62;
         const lines = wrapLabel(sec.name, ns.chars, ns.lines);
         const lineH = ns.font + 3;
+        const light = isLightColor(color);
         ctx.save();
         ctx.translate(tx, ty);
         ctx.rotate(mid + Math.PI / 2);
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.shadowColor = light ? 'rgba(255, 255, 255, .4)' : 'rgba(0, 0, 0, .28)';
+        ctx.shadowBlur = 2; ctx.shadowOffsetY = 1;
         const showGlyph = sec.is_thanks || !!sec.glyph;
         const iconH = showGlyph ? ns.icon : 0;
         const totalH = iconH + (lines.length ? (showGlyph ? 4 : 0) + lines.length * lineH : 0);
         let y = -totalH / 2;
-        ctx.fillStyle = isLightColor(color) ? '#4a2606' : '#ffffff';
+        ctx.fillStyle = light ? '#4a2606' : '#ffffff';
         ctx.font = '700 ' + ns.icon + 'px "PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif';
         if (showGlyph) {
           if (sec.is_thanks) drawWheelGift(ctx, 0, y + ns.icon / 2, ns.icon);
@@ -891,29 +1061,49 @@
           y += ns.icon + 4;
         }
         if (lines.length) {
-          ctx.fillStyle = isLightColor(color) ? '#4a2606' : '#ffffff';
+          ctx.fillStyle = light ? '#4a2606' : '#ffffff';
           ctx.font = '800 ' + ns.font + 'px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
           lines.forEach((ln, j) => ctx.fillText(ln, 0, y + lineH * j + lineH / 2 - 1));
         }
         ctx.restore();
       }
 
-      // 中心轴
-      const hubR = Math.max(28, R * 0.235);
+      // 中心轴：白底金边圆盘
+      const hubR = Math.max(30, R * 0.24);
+      ctx.save();
+      ctx.shadowColor = 'rgba(60, 32, 8, .3)'; ctx.shadowBlur = 9; ctx.shadowOffsetY = 4;
       ctx.beginPath(); ctx.arc(0, 0, hubR, 0, Math.PI * 2); ctx.fillStyle = '#fffdf8'; ctx.fill();
-      ctx.lineWidth = 5; ctx.strokeStyle = colors.main || '#d7262e'; ctx.stroke();
-      ctx.beginPath(); ctx.arc(0, 0, hubR - 9, 0, Math.PI * 2);
-      ctx.lineWidth = 1.4; ctx.strokeStyle = 'rgba(0,0,0,.08)'; ctx.stroke();
+      ctx.restore();
+      const hubBg = ctx.createRadialGradient(-hubR * 0.3, -hubR * 0.42, 2, 0, 0, hubR);
+      hubBg.addColorStop(0, '#ffffff'); hubBg.addColorStop(0.66, '#fffaf0'); hubBg.addColorStop(1, '#ffeac4');
+      ctx.beginPath(); ctx.arc(0, 0, hubR, 0, Math.PI * 2); ctx.fillStyle = hubBg; ctx.fill();
+      ctx.lineWidth = Math.max(3, hubR * 0.15); ctx.strokeStyle = colors.main || '#d7262e'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, hubR - 7, 0, Math.PI * 2);
+      ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(120, 72, 8, .24)'; ctx.stroke();
       ctx.fillStyle = colors.deep || '#9e161d';
-      ctx.font = '900 ' + Math.round(hubR * 0.6) + 'px "STKaiti","KaiTi","PingFang SC","Microsoft YaHei",serif';
+      ctx.font = '900 ' + Math.round(hubR * 0.58) + 'px "STKaiti","KaiTi","PingFang SC","Microsoft YaHei",serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('抽奖', 0, 2);
 
-      // 顶部指针
+      // 顶部指针：金色水滴形 + 宝石
+      ctx.save();
+      ctx.shadowColor = 'rgba(60, 32, 8, .35)'; ctx.shadowBlur = 7; ctx.shadowOffsetY = 3;
       ctx.beginPath();
-      ctx.moveTo(0, -(R + 13)); ctx.lineTo(-11, -(R - 17)); ctx.lineTo(11, -(R - 17)); ctx.closePath();
-      ctx.fillStyle = '#fff3cf'; ctx.fill();
-      ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeStyle = colors.deep || '#9e161d'; ctx.stroke();
+      ctx.moveTo(0, -(R + 17));
+      ctx.lineTo(-13, -(R + 1));
+      ctx.lineTo(-6.5, -(R - 13));
+      ctx.lineTo(6.5, -(R - 13));
+      ctx.lineTo(13, -(R + 1));
+      ctx.closePath();
+      const pg = ctx.createLinearGradient(0, -(R + 17), 0, -(R - 13));
+      pg.addColorStop(0, '#fff8e2'); pg.addColorStop(0.48, '#ffd970'); pg.addColorStop(1, '#e3a021');
+      ctx.fillStyle = pg; ctx.fill();
+      ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.strokeStyle = colors.deep || '#9e161d'; ctx.stroke();
+      ctx.restore();
+      ctx.beginPath(); ctx.arc(0, -(R - 2), Math.max(3.2, size * 0.013), 0, Math.PI * 2);
+      ctx.fillStyle = colors.main || '#d7262e'; ctx.fill();
+      ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(255, 255, 255, .88)'; ctx.stroke();
+
       ctx.restore();
     };
 
@@ -1084,35 +1274,76 @@
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // 银色涂层
+    // 银色涂层：金属渐变 + 斜向高光 + 票券双线边框
+    const rr = (x, y, w, h, r) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    };
     const g = ctx.createLinearGradient(0, 0, cssW, cssH);
-    g.addColorStop(0, '#cfd5de'); g.addColorStop(0.25, '#eef1f5'); g.addColorStop(0.5, '#b9c0cb');
-    g.addColorStop(0.75, '#e6eaf0'); g.addColorStop(1, '#c3c9d3');
+    g.addColorStop(0, '#d4dae3'); g.addColorStop(0.2, '#f3f5f8'); g.addColorStop(0.46, '#c3cbd6');
+    g.addColorStop(0.68, '#e8ecf2'); g.addColorStop(1, '#bcc5d1');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, cssW, cssH);
+    // 斜向高光带
+    const sheen = ctx.createLinearGradient(0, cssH, cssW, 0);
+    sheen.addColorStop(0, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.42, 'rgba(255,255,255,.42)');
+    sheen.addColorStop(0.58, 'rgba(255,255,255,.12)');
+    sheen.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, cssW, cssH);
+    // 细斜纹与星点
     ctx.save();
-    ctx.globalAlpha = 0.32; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 10;
-    for (let x = -cssH; x < cssW + cssH; x += 38) {
+    ctx.globalAlpha = 0.24; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 8;
+    for (let x = -cssH; x < cssW + cssH; x += 40) {
       ctx.beginPath(); ctx.moveTo(x, cssH + 12); ctx.lineTo(x + cssH + 24, -12); ctx.stroke();
     }
     ctx.restore();
-    ctx.fillStyle = 'rgba(255,255,255,.55)';
-    for (let yy = 10; yy < cssH; yy += 22) {
-      for (let xx = 10; xx < cssW; xx += 22) {
-        ctx.beginPath(); ctx.arc(xx + ((Math.floor(yy / 22) % 2) ? 11 : 0), yy, 1.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.6)';
+    for (let yy = 12; yy < cssH; yy += 24) {
+      for (let xx = 12; xx < cssW; xx += 24) {
+        ctx.beginPath(); ctx.arc(xx + ((Math.floor(yy / 24) % 2) ? 12 : 0), yy, 1.5, 0, Math.PI * 2); ctx.fill();
       }
     }
+    // 票券双线边框
+    rr(9, 9, cssW - 18, cssH - 18, 14);
+    ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.72)'; ctx.stroke();
     ctx.save();
-    ctx.setLineDash([7, 7]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.6)';
-    ctx.strokeRect(11, 11, cssW - 22, cssH - 22);
+    ctx.setLineDash([7, 6]); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,.6)';
+    rr(16, 16, cssW - 32, cssH - 32, 9); ctx.stroke();
     ctx.restore();
+    // 标题与提示
+    const titleY = cssH / 2 - Math.max(12, cssH * 0.07);
+    const subY = titleY + Math.max(30, cssH * 0.18);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(72,84,102,.9)';
-    ctx.font = '800 ' + Math.max(20, Math.round(cssW * 0.068)) + 'px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
-    ctx.fillText('刮开涂层', cssW / 2, cssH / 2 - 12);
-    ctx.font = '600 ' + Math.max(12, Math.round(cssW * 0.036)) + 'px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
-    ctx.fillStyle = 'rgba(92,104,122,.85)';
-    ctx.fillText('用手指在这里涂抹', cssW / 2, cssH / 2 + 24);
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,255,255,.65)'; ctx.shadowBlur = 1; ctx.shadowOffsetY = 1;
+    ctx.fillStyle = 'rgba(64,76,94,.94)';
+    ctx.font = '800 ' + Math.max(20, Math.round(cssW * 0.07)) + 'px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.fillText('刮开涂层', cssW / 2, titleY);
+    ctx.fillStyle = 'rgba(86,99,118,.9)';
+    ctx.font = '600 ' + Math.max(12, Math.round(cssW * 0.037)) + 'px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.fillText('用手指在这里涂抹', cssW / 2, subY);
+    ctx.restore();
+    // 两侧小星芒
+    const sparkR = Math.max(5, cssW * 0.018);
+    const sp = (sx, sy) => {
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - sparkR);
+      ctx.quadraticCurveTo(sx, sy, sx + sparkR, sy);
+      ctx.quadraticCurveTo(sx, sy, sx, sy + sparkR);
+      ctx.quadraticCurveTo(sx, sy, sx - sparkR, sy);
+      ctx.quadraticCurveTo(sx, sy, sx, sy - sparkR);
+      ctx.fill();
+    };
+    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    sp(cssW / 2 - Math.min(cssW * 0.3, 128), titleY);
+    sp(cssW / 2 + Math.min(cssW * 0.3, 128), titleY);
 
     canvas.hidden = false;
     requestAnimationFrame(() => canvas.classList.add('is-ready'));
@@ -1445,6 +1676,12 @@
     qs('#view-loading').hidden = true;
     qs('#view-event').hidden = true;
     qs('#view-error').hidden = false;
+    // 错误视图隐藏底部导航、状态胶囊与活动码按钮
+    setTabbar(false);
+    const pill = qs('#top-status');
+    if (pill) pill.hidden = true;
+    const topCode = qs('#top-code');
+    if (topCode) topCode.hidden = true;
     qs('#err-ico').innerHTML = icon(title === '活动不存在' ? 'search' : 'alert', 22);
     qs('#err-title').textContent = title;
     qs('#err-msg').textContent = msg;
@@ -1466,8 +1703,11 @@
       qs('#view-loading').hidden = true;
       qs('#view-error').hidden = true;
       qs('#view-event').hidden = false;
+      setTabbar(true);
       S.panelKey = '';
       applyView({});
+      // 抽屉可见性在 applyView 中同步后再套用布局模式：宽屏双栏默认展开抽屉，移动端默认收起并停在抽奖标签
+      applyLayoutMode();
       startLoops();
     } catch (err) {
       if (err && err.status === 404) showError('活动不存在', '活动不存在或链接已失效，请核对活动码后重试。');
@@ -1481,6 +1721,9 @@
     qs('#top-code').addEventListener('click', copyShare);
     qs('#hero-share').addEventListener('click', copyShare);
     qs('#err-retry').addEventListener('click', () => location.reload());
+    bindAppNav();
+    bindLayoutMode();
+    setTabbar(false);
     if (!CODE) {
       showError('链接无效', '活动链接格式不正确，请通过主办方分享的二维码或链接进入。');
       return;

@@ -157,6 +157,7 @@
     try {
       const data = await rawApi('GET', '/api/merchant-auth/me');
       S.me = data;
+      if (data && data.date_bounds) U.setDateBounds(data.date_bounds);
       updateSideUser();
       return true;
     } catch (_) {
@@ -688,7 +689,7 @@
     const settled = !!(ev && ev.type === 'countdown' && ev.countdown_settled);
     const lockedType = isEdit && (participantCount > 0 || settled);
     const dt = datetimeInputBounds();
-    const dtRange = `可选范围 ${dt.min.slice(0, 4)} 年至 ${dt.max.slice(0, 4)} 年`;
+    const dtRange = `可选范围 ${dt.minText} 至 ${dt.maxText}`;
 
     const form = el('form', { class: 'event-form', novalidate: true, autocomplete: 'off' });
 
@@ -875,7 +876,7 @@
 
       if (!title) return showErr('请填写活动名称', '#ev-title');
       for (const [val, label, sel] of [[startVal, '开始时间', '#ev-start'], [endVal, '结束时间', '#ev-end'], [drawVal, '开奖时间', '#ev-draw']]) {
-        if (val && !validDateTimeInput(val)) return showErr(`${label}超出可选范围（${dt.min.slice(0, 4)}–${dt.max.slice(0, 4)} 年）`, sel);
+        if (val && !validDateTimeInput(val)) return showErr(`${label}超出可选范围（${dtRange.replace('可选范围 ', '')}）`, sel);
       }
       if (type === 'countdown' && !settled && !drawVal) return showErr('请设置倒计时开奖的统一开奖时间', '#ev-draw');
       if (startVal && endVal && new Date(endVal).getTime() <= new Date(startVal).getTime()) return showErr('结束时间必须晚于开始时间', '#ev-end');
@@ -980,9 +981,10 @@
       { key: 'prizes', label: '奖品', count: (data.prizes || []).length },
       { key: 'prelist', label: '预录名单', count: ev.stats.prelist },
       { key: 'results', label: '参与结果', count: ev.stats.participants },
+      { key: 'winners', label: '中奖与发货', count: ev.stats.winners },
       { key: 'settings', label: '设置' },
     ];
-    const initialTab = ['overview', 'prizes', 'prelist', 'results', 'settings'].includes(q.tab) ? q.tab : 'overview';
+    const initialTab = ['overview', 'prizes', 'prelist', 'results', 'winners', 'settings'].includes(q.tab) ? q.tab : 'overview';
     const tabBar = el('div', { class: 'tabs ms-tabs', role: 'tablist', 'aria-label': '活动管理标签' });
     const tabBtns = {};
     TABS.forEach((t) => {
@@ -1038,6 +1040,7 @@
         else if (name === 'prizes') res = await buildPrizesTab(ev, ctx);
         else if (name === 'prelist') res = await buildPrelistTab(ev, ctx);
         else if (name === 'results') res = await buildResultsTab(ev, ctx);
+        else if (name === 'winners') res = await buildWinnersTab(ev, ctx);
         else res = await buildSettingsTab(ev, ctx);
         if (my !== tabSeq || seq !== S.seq) return;
         const node = res && res.node ? res.node : res;
@@ -1184,18 +1187,21 @@
     const dataCard = el('div', { class: 'card' });
     dataCard.appendChild(el('div', { class: 'row-between row-wrap mb-12' },
       el('div', { class: 'sec-heading', style: { marginBottom: '0' } }, '活动数据'),
-      el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => ctx.goTab('results') }, '查看参与结果')
+      el('div', { class: 'row row-wrap' },
+        el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => ctx.goTab('winners'), html: icon('truck', 13) + '中奖与发货' }),
+        el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => ctx.goTab('results') }, '查看参与结果')
+      )
     ));
     const mini = el('div', { class: 'mini-stats' });
     [
       ['参与人数', st.participants, '', 'participants'],
       [ev.type === 'countdown' ? '已开奖人数' : '已抽奖人数', st.drawn, '', 'results'],
-      ['中奖人数', st.winners, 'ok', 'results'],
-      ['已填快递地址', st.addresses, '', 'results'],
-      ['线下当面领取', st.onsite, '', 'results'],
-      ['待选领取方式', st.pending_method, st.pending_method > 0 ? 'warn' : '', 'results'],
-      ['待发放', st.unshipped, st.unshipped > 0 ? 'warn' : '', 'results'],
-      ['已发放', st.shipped, '', 'results'],
+      ['中奖人数', st.winners, 'ok', 'winners'],
+      ['已填快递地址', st.addresses, '', 'winners'],
+      ['线下当面领取', st.onsite, '', 'winners'],
+      ['待选领取方式', st.pending_method, st.pending_method > 0 ? 'warn' : '', 'winners'],
+      ['待发放', st.unshipped, st.unshipped > 0 ? 'warn' : '', 'winners'],
+      ['已发放', st.shipped, '', 'winners'],
       ['预录名单', st.prelist, '', 'prelist'],
     ].forEach(([label, num, cls, go]) => {
       const cell = el('button', { class: 'mini-stat ' + cls, type: 'button', style: { textAlign: 'left', cursor: 'pointer', font: 'inherit' }, title: '点击查看', onclick: () => ctx.goTab(go) },
@@ -1838,7 +1844,7 @@
       ].forEach(([label, num, cls]) => {
         statsRow.appendChild(el('div', { class: 'mini-stat ' + cls }, el('b', {}, String(num || 0)), el('span', {}, label)));
       });
-      if (ctx.setCounts) ctx.setCounts({ participants: st.participants, prelist: st.prelist });
+      if (ctx.setCounts) ctx.setCounts({ participants: st.participants, prelist: st.prelist, winners: st.winners });
     }
 
     function buildQuery() {
@@ -2033,7 +2039,267 @@
     });
 
     await load();
-    return { node: root, counts: { participants: ev.stats.participants, prelist: ev.stats.prelist } };
+    return { node: root, counts: { participants: ev.stats.participants, prelist: ev.stats.prelist, winners: ev.stats.winners } };
+  }
+
+  // ---------- 活动中奖与发货标签 ----------
+  // 仅展示本活动中奖记录，用于活动内发货登记与导出；总后台「中奖与收货」仍作为全局发货台保留
+  async function buildWinnersTab(ev, ctx) {
+    const root = el('div', { class: 'tab-stack' });
+    const ff = (ctx.flash && ctx.flash.filters) || null;
+    const current = {
+      filter: ff && ff.filter ? String(ff.filter) : 'all',
+      q: ff && ff.q ? String(ff.q) : '',
+    };
+    const FILTERS = [
+      { v: 'all', label: '全部中奖记录' },
+      { v: 'express', label: '领取方式：快递邮寄' },
+      { v: 'onsite', label: '领取方式：线下当面领取' },
+      { v: 'pending_method', label: '待选择领取方式' },
+      { v: 'unfilled', label: '待填地址 / 待选方式' },
+      { v: 'unshipped', label: '待发放（可发放未发放）' },
+      { v: 'shipped', label: '已发放' },
+    ];
+    if (!FILTERS.some((f) => f.v === current.filter)) current.filter = 'all';
+
+    root.appendChild(el('div', { class: 'tab-note' },
+      el('span', { class: 'tab-note-ico', html: icon('truck', 15) }),
+      el('span', {}, '本页只列出本活动的中奖记录，可在此筛选、发货登记与导出中奖 CSV；如需跨活动统一查看与导出，请到总后台「中奖与收货」（全局发货台）。')
+    ));
+
+    const card = el('div', { class: 'card' });
+    const statsRow = el('div', { class: 'mini-stats mb-16' });
+    card.appendChild(statsRow);
+
+    const toolbar = el('div', { class: 'result-toolbar' });
+    const sel = el('select', { class: 'select', 'aria-label': '筛选中奖记录' });
+    sel.innerHTML = FILTERS.map((f) => `<option value="${f.v}"${f.v === current.filter ? ' selected' : ''}>${esc(f.label)}</option>`).join('');
+    const qInput = el('input', { class: 'input', type: 'search', maxlength: '40', placeholder: '搜索姓名 / 手机号 / 地址', 'aria-label': '搜索中奖记录' });
+    qInput.value = current.q;
+    const refreshBtn = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', html: icon('refresh', 13) + '刷新' });
+    toolbar.append(sel, qInput, refreshBtn);
+    const exportBtn = el('button', { class: 'btn btn-soft btn-sm', type: 'button', html: icon('download', 13) + '导出中奖 CSV' });
+    card.appendChild(el('div', { class: 'row-between row-wrap mb-12' }, toolbar, exportBtn));
+
+    const tableWrap = el('div');
+    card.appendChild(tableWrap);
+    const foot = el('div', { class: 'result-foot', hidden: true });
+    card.appendChild(foot);
+    root.appendChild(card);
+
+    let loadSeq = 0;
+    S.cleanups.push(() => { loadSeq += 1; });
+
+    function renderStats(st) {
+      st = st || ev.stats || {};
+      statsRow.innerHTML = '';
+      [
+        ['中奖人数', st.winners, 'ok'],
+        ['已填快递地址', st.addresses, ''],
+        ['线下当面领取', st.onsite, ''],
+        ['待选领取方式', st.pending_method, st.pending_method > 0 ? 'warn' : ''],
+        ['待补全', st.unfilled, st.unfilled > 0 ? 'warn' : ''],
+        ['待发放', st.unshipped, st.unshipped > 0 ? 'warn' : ''],
+        ['已发放', st.shipped, ''],
+      ].forEach(([label, num, cls]) => {
+        statsRow.appendChild(el('div', { class: 'mini-stat ' + cls }, el('b', {}, String(num || 0)), el('span', {}, label)));
+      });
+      if (ctx.setCounts) ctx.setCounts({ participants: st.participants, prelist: st.prelist, winners: st.winners });
+    }
+
+    // 与列表、导出共用的筛选参数（不含 win / limit）
+    function filterParams() {
+      const p = new URLSearchParams();
+      if (current.filter === 'express' || current.filter === 'onsite') p.set('method', current.filter);
+      else if (current.filter === 'pending_method') p.set('pending_method', '1');
+      else if (current.filter === 'unfilled') p.set('unfilled', '1');
+      else if (current.filter === 'unshipped') p.set('unshipped', '1');
+      else if (current.filter === 'shipped') p.set('shipped', '1');
+      if (current.q.trim()) p.set('q', current.q.trim());
+      return p;
+    }
+
+    function buildQuery() {
+      const p = filterParams();
+      p.set('win', '1');
+      p.set('limit', '300');
+      return `/api/merchant/events/${ev.id}/participants?${p.toString()}`;
+    }
+
+    async function load(opts) {
+      const o = opts || {};
+      const my = ++loadSeq;
+      if (!o.silent) tableWrap.innerHTML = '<div class="loading-box"><span class="spinner"></span><span>加载中…</span></div>';
+      try {
+        const res = await api('GET', buildQuery());
+        if (my !== loadSeq) return;
+        renderStats(res.stats);
+        renderTable(res.items || []);
+      } catch (err) {
+        if (my !== loadSeq || (err && err.status === 401)) return;
+        tableWrap.innerHTML = '';
+        tableWrap.appendChild(errorBox((err && err.message) || '加载失败', () => load()));
+      }
+    }
+
+    function openShip(p) {
+      openShipModal(p, () => ctx.reload({ filters: { filter: sel.value, q: qInput.value } }));
+    }
+
+    function canShip(p) {
+      return p.receive_method === 'express' ? !!p.address : p.receive_method === 'onsite';
+    }
+
+    function addrText(a) {
+      if (!a) return '';
+      return [a.name, a.phone, a.region, a.detail].filter((x) => x !== undefined && x !== null && String(x).trim() !== '').join(' ');
+    }
+
+    function buildRow(p) {
+      const tr = el('tr');
+
+      // 中奖者
+      tr.appendChild(el('td', {},
+        el('div', { class: 'cell-main' }, p.name),
+        el('div', { class: 'cell-sub mono' }, p.phone)
+      ));
+
+      // 奖品 / 中奖时间
+      const tdPrize = el('td', { class: 'prize-cell' });
+      if (p.prize) {
+        tdPrize.appendChild(el('div', { class: 'cell-main' },
+          el('span', { class: 'prize-ico-inline', html: prizeMarkup(p.prize, { cls: 'prize-badge theme', thanks: false }) }),
+          el('span', {}, p.prize.name)));
+        tdPrize.appendChild(el('div', { class: 'cell-sub' },
+          p.prize.level ? el('span', { class: 'badge badge-gold' }, p.prize.level) : null,
+          el('span', {}, (p.prize.level ? ' ' : '') + fmtShort(p.drawn_at))
+        ));
+      } else {
+        tdPrize.appendChild(el('span', { class: 'badge badge-muted' }, '中奖记录'));
+        tdPrize.appendChild(el('div', { class: 'cell-sub' }, fmtShort(p.drawn_at)));
+      }
+      tr.appendChild(tdPrize);
+
+      // 领取方式
+      const tdMethod = el('td', { class: 'nowrap' });
+      if (p.receive_method === 'express') tdMethod.appendChild(el('span', { class: 'badge badge-info' }, '快递邮寄'));
+      else if (p.receive_method === 'onsite') tdMethod.appendChild(el('span', { class: 'badge badge-theme' }, '线下当面领取'));
+      else tdMethod.appendChild(el('span', { class: 'badge badge-warn' }, '待选择'));
+      tr.appendChild(tdMethod);
+
+      // 收货地址 / 领取信息
+      const tdAddr = el('td');
+      if (p.receive_method === 'express') {
+        if (!p.address) {
+          tdAddr.appendChild(el('span', { class: 'badge badge-warn' }, '未填写'));
+          tdAddr.appendChild(el('div', { class: 'cell-sub' }, '等待中奖者填写地址'));
+        } else {
+          const a = p.address;
+          tdAddr.innerHTML = `<div class="addr-cell"><b>${esc(a.name)}</b> <span class="mono">${esc(a.phone)}</span><br>${esc(a.region)}<br>${esc(a.detail)}${p.address_at ? `<div class="addr-meta">填写于 ${esc(fmtShort(p.address_at))}</div>` : ''}</div>`;
+        }
+      } else if (p.receive_method === 'onsite') {
+        tdAddr.appendChild(el('div', { class: 'cell-sub' }, '无需收货地址，中奖者凭中奖记录线下当面领取'));
+      } else {
+        tdAddr.appendChild(el('span', { class: 'badge badge-warn' }, '未选择领取方式'));
+        tdAddr.appendChild(el('div', { class: 'cell-sub' }, '等待中奖者选择快递邮寄或线下领取'));
+      }
+      tr.appendChild(tdAddr);
+
+      // 发放状态
+      const tdShip = el('td', { class: 'nowrap' });
+      if (p.shipped) {
+        if (p.receive_method === 'onsite') {
+          tdShip.appendChild(el('span', { class: 'badge badge-ok' }, '已领取'));
+        } else {
+          tdShip.appendChild(el('span', { class: 'badge badge-ok' }, '已发货'));
+          if (p.tracking_no) tdShip.appendChild(el('div', { class: 'tracking-no' }, p.tracking_no));
+        }
+      } else if (p.claim_status === 'pending_ship') {
+        tdShip.appendChild(el('span', { class: 'badge badge-muted' }, '待发货'));
+      } else if (p.claim_status === 'pending_claim') {
+        tdShip.appendChild(el('span', { class: 'badge badge-muted' }, '待线下发放'));
+      } else if (p.claim_status === 'pending_address') {
+        tdShip.appendChild(el('span', { class: 'badge badge-warn' }, '待填写地址'));
+      } else {
+        tdShip.appendChild(el('span', { class: 'badge badge-warn' }, '待选择领取方式'));
+      }
+      tr.appendChild(tdShip);
+
+      // 操作：发货登记 + 复制地址
+      const tdAct = el('td', { class: 'actions' });
+      const ok = p.shipped || canShip(p);
+      let tip = '';
+      if (!ok) tip = p.receive_method === 'express' ? '中奖者尚未填写收货地址，暂不能发货' : '中奖者尚未选择领取方式，请先让其在中奖结果页选择';
+      const onsite = p.receive_method === 'onsite';
+      const shipBtn = el('button', {
+        class: 'btn btn-ghost btn-sm', type: 'button',
+        disabled: !ok,
+        title: tip,
+        html: onsite
+          ? (p.shipped ? '编辑发放' : icon('check', 13) + '确认发放')
+          : (p.shipped ? '编辑物流' : icon('truck', 13) + '发货'),
+      });
+      if (ok) shipBtn.addEventListener('click', () => openShip(p));
+      tdAct.appendChild(shipBtn);
+      if (p.receive_method === 'express' && p.address) {
+        const copyBtn = el('button', {
+          class: 'btn btn-ghost btn-sm', type: 'button',
+          html: icon('copy', 13) + '复制地址',
+          title: '复制收货人、手机号与详细地址',
+        });
+        copyBtn.addEventListener('click', () => copyWithToast(addrText(p.address), '收货地址已复制'));
+        tdAct.appendChild(copyBtn);
+      }
+      tr.appendChild(tdAct);
+      return tr;
+    }
+
+    function renderTable(items) {
+      tableWrap.innerHTML = '';
+      foot.hidden = true;
+      if (!items.length) {
+        const base = current.filter === 'all' && !current.q.trim();
+        tableWrap.appendChild(el('div', { class: 'empty' },
+          el('span', { class: 'empty-icon', html: icon('gift', 18) }),
+          el('div', { class: 'empty-title' }, base ? '还没有中奖记录' : '没有符合条件的中奖记录'),
+          el('div', {}, base ? '活动开奖后，中奖者会显示在这里，可在此确认发货并登记快递单号。' : '试试更换筛选条件或清空搜索关键词，也可以导出中奖 CSV 查看全部中奖记录。')
+        ));
+        return;
+      }
+      const table = el('table', { class: 'table tbl-results' });
+      table.innerHTML = '<thead><tr><th>中奖者</th><th>奖品 / 中奖时间</th><th>领取方式</th><th>收货地址 / 领取信息</th><th>发放状态</th><th class="actions">操作</th></tr></thead>';
+      const tb = el('tbody');
+      items.forEach((p) => tb.appendChild(buildRow(p)));
+      table.appendChild(tb);
+      tableWrap.appendChild(el('div', { class: 'table-wrap' }, table));
+      if (items.length >= 300) {
+        foot.hidden = false;
+        foot.textContent = `当前显示最新 ${items.length} 条（单次最多 300 条），可搜索或导出中奖 CSV 查看全部中奖记录。`;
+      }
+    }
+
+    const onSearch = U.debounce(() => { current.q = qInput.value; load(); }, 350);
+    qInput.addEventListener('input', onSearch);
+    sel.addEventListener('change', () => { current.filter = sel.value; load(); });
+    refreshBtn.addEventListener('click', () => load());
+
+    exportBtn.addEventListener('click', async () => {
+      if (exportBtn.classList.contains('is-loading')) return;
+      setBusy(exportBtn, true, '导出中…');
+      try {
+        const qsStr = filterParams().toString();
+        const url = `/api/merchant/events/${ev.id}/winners/export${qsStr ? '?' + qsStr : ''}`;
+        await download(url, `${ev.title}-中奖与发货.csv`);
+        toast('CSV 已开始下载', 'ok');
+      } catch (err) {
+        toast((err && err.message) || '导出失败', 'err');
+      } finally {
+        setBusy(exportBtn, false);
+      }
+    });
+
+    await load();
+    return { node: root, counts: { participants: ev.stats.participants, prelist: ev.stats.prelist, winners: ev.stats.winners } };
   }
 
   function openShipModal(p, onDone) {

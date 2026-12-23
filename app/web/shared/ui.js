@@ -369,23 +369,45 @@
     const d = new Date(v);
     return Number.isNaN(d.getTime()) ? '' : d.toISOString();
   }
-  // 活动时间允许范围：2000-01-01 ~ 当前年份后 10 年的年末
-  // datetime-local 浏览器默认允许输入到 275760 年，必须显式加 min/max 限制
+  // 活动时间允许范围：从应用安装时间起最长 100 年，由服务端 /api/merchant-auth/me 的 date_bounds 下发
+  // 未获取到服务端范围时以当前时刻向下取整到分钟作为临时下限，上限为之后 100 年
+  let dtBounds = null;
+  function dtFormatLocal(ms) {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  }
+  function dtBoundsFromMs(minMs, maxMs) {
+    const min = dtFormatLocal(minMs);
+    const max = dtFormatLocal(maxMs);
+    return { min, max, minMs, maxMs, minText: min.replace('T', ' '), maxText: max.replace('T', ' ') };
+  }
+  function setDateBounds(bounds) {
+    if (!bounds) return false;
+    const minMs = Number(bounds.min_ms !== undefined ? bounds.min_ms : bounds.minMs);
+    const maxMs = Number(bounds.max_ms !== undefined ? bounds.max_ms : bounds.maxMs);
+    if (!Number.isFinite(minMs) || !Number.isFinite(maxMs) || maxMs <= minMs) return false;
+    dtBounds = dtBoundsFromMs(Math.floor(minMs / 60000) * 60000, Math.floor(maxMs / 60000) * 60000);
+    // 已渲染的日期输入框同步更新范围提示
+    qsa('input[data-dt-input]').forEach((input) => {
+      input.dataset.dtMin = dtBounds.min;
+      input.dataset.dtMax = dtBounds.max;
+    });
+    if (dtActive) dtRender(dtActive);
+    return true;
+  }
   function datetimeInputBounds() {
-    const now = new Date();
-    const p = (n) => pad2(n);
-    return {
-      min: '2000-01-01T00:00',
-      max: `${now.getFullYear() + 10}-12-31T23:59`,
-      minMs: new Date(2000, 0, 1, 0, 0).getTime(),
-      maxMs: new Date(now.getFullYear() + 10, 11, 31, 23, 59, 59, 999).getTime(),
-    };
+    if (dtBounds) return dtBounds;
+    const now = Date.now();
+    const minMs = Math.floor(now / 60000) * 60000;
+    const end = new Date(minMs);
+    end.setFullYear(end.getFullYear() + 100);
+    return dtBoundsFromMs(minMs, Math.floor(end.getTime() / 60000) * 60000);
   }
   function validDateTimeInput(v) {
     if (!v) return true;
     const b = datetimeInputBounds();
     const t = new Date(v).getTime();
-    return Number.isFinite(t) && t >= b.minMs - 86400000 && t <= b.maxMs;
+    return Number.isFinite(t) && t >= b.minMs && t <= b.maxMs;
   }
 
   // ---------- 自定义下拉（不用原生 select 弹层，保留真实 select 负责取值与 change 事件） ----------
@@ -726,7 +748,10 @@
   }
   function dtYears() {
     const b = datetimeInputBounds();
-    return { minY: Number(b.min.slice(0, 4)), maxY: Number(b.max.slice(0, 4)), minMs: b.minMs, maxMs: b.maxMs };
+    return {
+      minY: Number(b.min.slice(0, 4)), maxY: Number(b.max.slice(0, 4)),
+      minMs: b.minMs, maxMs: b.maxMs, minText: b.minText, maxText: b.maxText,
+    };
   }
   function dtState(input) {
     let st = dtStates.get(input);
@@ -766,7 +791,7 @@
     dtActive = st;
     dtRender(st);
     const rect = st.input.getBoundingClientRect();
-    st.panel.classList.toggle('is-above', window.innerHeight - rect.bottom < 340 && rect.top > 340);
+    st.panel.classList.toggle('is-above', window.innerHeight - rect.bottom < 380 && rect.top > 380);
     st.panel.hidden = false;
     st.input.classList.add('dt-open');
   }
@@ -806,9 +831,11 @@
         <button type="button" class="dt-now" data-dt-act="now">现在</button>
       </div>
       <div class="dt-foot">
-        <span class="dt-range">可选 ${yr.minY}–${yr.maxY} 年</span>
-        <button type="button" class="btn btn-ghost btn-sm" data-dt-act="clear">清空</button>
-        <button type="button" class="btn btn-primary btn-sm" data-dt-act="done">完成</button>
+        <span class="dt-range">可选范围：${yr.minText} 至 ${yr.maxText}</span>
+        <div class="dt-foot-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-dt-act="clear">清空</button>
+          <button type="button" class="btn btn-primary btn-sm" data-dt-act="done">完成</button>
+        </div>
       </div>`;
     enhanceSelects(st.panel);
   }
@@ -1269,7 +1296,7 @@
     assetUrl, hasPrizeImage, prizeMarkup, prizeIconInfo, prizeIconId,
     icon, hydrateIcons, typeIcon, prizeGlyph, prizeBadge,
     esc, qs, qsa, el, debounce, pad2,
-    fmtDateTime, fmtShort, fmtTime, fmtDate, toLocalInput, fromLocalInput, datetimeInputBounds, validDateTimeInput, dateTimeField,
+    fmtDateTime, fmtShort, fmtTime, fmtDate, toLocalInput, fromLocalInput, setDateBounds, datetimeInputBounds, validDateTimeInput, dateTimeField,
     countdownParts, fmtCountdown, fmtCountdownLong,
     getToken, saveToken, clearToken,
     api, download, copyText, copyWithToast, toast,
