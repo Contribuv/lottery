@@ -324,9 +324,35 @@ class RateLimiter {
   }
 }
 
+// 启用内置反向代理时自动生成的公网访问地址（通配证书取裸域名；443 省略端口）
+function proxyPublicEndpoint(domain, port) {
+  const host = String(domain || '').trim().replace(/^\*\./, '');
+  if (!host) return '';
+  const p = Number(port) || 0;
+  if (!p || p === 443) return `https://${host}`;
+  return `https://${host}:${p}`;
+}
+
+// 实际生效的前台访问地址：内置反向代理关闭后，历史自动生成的代理地址不再视为有效配置
+// （避免取消反向代理后参与链接、大屏链接与二维码仍指向旧代理域名）
+function effectiveSiteUrl(conf, httpsPort) {
+  const c = conf || {};
+  const url = typeof c.site_url === 'string' ? c.site_url.trim().replace(/\/+$/, '') : '';
+  if (!url) return '';
+  if (c.proxy_enabled === true || c.proxy_enabled === 1 || c.proxy_enabled === '1') return url;
+  const domain = typeof c.proxy_cert_domain === 'string' ? c.proxy_cert_domain.trim() : '';
+  if (domain) {
+    const legacy = proxyPublicEndpoint(domain, c.proxy_port || httpsPort);
+    if (legacy && legacy === url) return '';
+  }
+  return url;
+}
+
 module.exports = {
   HttpError,
   nowIso,
+  proxyPublicEndpoint,
+  effectiveSiteUrl,
   clampInt,
   envPositiveInt,
   str,

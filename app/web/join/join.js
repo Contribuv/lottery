@@ -86,28 +86,29 @@
     return !!(body && !body.hidden);
   }
 
-  // 桌面宽屏独立自适应：宽屏取消手机外壳改为双栏布局并默认展开抽屉，移动端保持 App 化单列与底部导航
-  const WIDE_MQ = window.matchMedia('(min-width: 960px)');
-  let wideMode = WIDE_MQ.matches;
+  // 只有触屏窄设备进入手机 App 模式；PC 任意窗口宽度都用网页版式（窄窗为单列网页，宽屏为双栏）
+  const APP_MQ = window.matchMedia('(max-width: 560px) and (hover: none), (max-width: 560px) and (pointer: coarse)');
+  let appMode = APP_MQ.matches;
 
   function applyLayoutMode() {
     if (!S.event) return;
-    setDrawer('prizes', wideMode);
-    setDrawer('desc', wideMode);
-    setDrawer('rules', wideMode);
-    if (wideMode) syncTabFromDrawers();
-    else setActiveTab('draw');
+    // 网页版式默认展开抽屉；App 模式默认收起并停在抽奖
+    setDrawer('prizes', !appMode);
+    setDrawer('desc', !appMode);
+    setDrawer('rules', !appMode);
+    if (appMode) setActiveTab('draw');
+    else syncTabFromDrawers();
   }
 
   function bindLayoutMode() {
-    const onWideChange = (e) => {
+    const onAppModeChange = (e) => {
       const next = !!e.matches;
-      if (next === wideMode) return;
-      wideMode = next;
+      if (next === appMode) return;
+      appMode = next;
       applyLayoutMode();
     };
-    if (typeof WIDE_MQ.addEventListener === 'function') WIDE_MQ.addEventListener('change', onWideChange);
-    else if (typeof WIDE_MQ.addListener === 'function') WIDE_MQ.addListener(onWideChange);
+    if (typeof APP_MQ.addEventListener === 'function') APP_MQ.addEventListener('change', onAppModeChange);
+    else if (typeof APP_MQ.addListener === 'function') APP_MQ.addListener(onAppModeChange);
   }
 
   function setActiveTab(name) {
@@ -955,7 +956,7 @@
     W.resize = function () {
       const stage = canvas.parentElement;
       const available = (stage && stage.clientWidth) || 320;
-      const maxCss = window.innerWidth >= 960 ? 400 : 360;
+      const maxCss = APP_MQ.matches ? 360 : 400;
       const cssSize = Math.max(240, Math.min(available, maxCss));
       W.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
       W.size = cssSize;
@@ -1706,7 +1707,7 @@
       setTabbar(true);
       S.panelKey = '';
       applyView({});
-      // 抽屉可见性在 applyView 中同步后再套用布局模式：宽屏双栏默认展开抽屉，移动端默认收起并停在抽奖标签
+      // 抽屉可见性在 applyView 中同步后再套用布局模式：网页版式默认展开抽屉，App 模式默认收起并停在抽奖标签
       applyLayoutMode();
       startLoops();
     } catch (err) {

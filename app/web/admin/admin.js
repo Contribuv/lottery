@@ -178,7 +178,13 @@
 
   function publicBase() {
     const m = S.meta || {};
-    if (m.site_url) return String(m.site_url).replace(/\/+$/, '');
+    let saved = String(m.site_url || '').trim().replace(/\/+$/, '');
+    // 内置反向代理已关闭时忽略历史自动生成的代理地址，回退到按当前访问地址计算的公网地址
+    if (saved && !m.proxy_enabled && m.proxy_cert_domain) {
+      const legacy = proxyAddress(m.proxy_cert_domain, m.proxy_port || m.proxy_port_default);
+      if (legacy && legacy === saved) saved = '';
+    }
+    if (saved) return saved;
     return autoPublicBase();
   }
 
@@ -1772,6 +1778,11 @@
 
     S.meta = Object.assign({}, S.meta || {}, sys || {});
     const settings = (st && st.settings) || {};
+    // 兼容未刷新的旧后端：内置反向代理关闭时，不把历史自动生成的代理地址当作外部公网地址回显
+    if (!settings.proxyEnabled) {
+      const legacyUrl = proxyAddress(settings.proxyCertDomain || '', settings.proxyPort);
+      if (legacyUrl && String(settings.publicEndpoint || '').trim().replace(/\/+$/, '') === legacyUrl) settings.publicEndpoint = '';
+    }
     const network = (st && st.network) || {};
     const certs = Array.isArray(certData && certData.certs) ? certData.certs : [];
     const logs = Array.isArray(logData && logData.items) ? logData.items : [];
@@ -2058,7 +2069,13 @@
         || domain !== String(settings.proxyCertDomain || '');
       const body = { proxyEnabled: enabled, proxyPort: port, proxyCertDomain: domain };
       const pubInput = qs('#public-endpoint', view);
-      if (pubInput && !enabled) body.publicEndpoint = String(pubInput.value || '').trim().replace(/\/+$/, '');
+      if (pubInput && !enabled) {
+        let pubVal = String(pubInput.value || '').trim().replace(/\/+$/, '');
+        // 刚关闭内置反向代理时，不把自动回填的历史代理地址当作外部代理地址保存
+        const legacyUrl = proxyAddress(settings.proxyCertDomain || '', settings.proxyPort);
+        if (legacyUrl && pubVal === legacyUrl) pubVal = '';
+        body.publicEndpoint = pubVal;
+      }
       saveBtns.forEach((b) => busyBtn(b, '保存中…'));
       try {
         await api('PATCH', '/api/admin/settings', body);

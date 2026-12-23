@@ -9,6 +9,8 @@ const {
   oneLine,
   normalizePhone,
   isPhone,
+  proxyPublicEndpoint,
+  effectiveSiteUrl,
   clientIp,
   nowIso,
   RateLimiter,
@@ -200,7 +202,11 @@ function register(router, { db, cfg }) {
     const dbBounds = getDateBounds(db);
     sendJson(res, 200, {
       merchant: merchantView(m),
-      site: { site_url: conf.site_url || '', site_title: conf.site_title, sms_ready: cfg.SMS_DEBUG || isSmsReady(conf.sms) },
+      site: {
+        site_url: effectiveSiteUrl(conf, cfg.HTTPS_PORT),
+        site_title: conf.site_title,
+        sms_ready: cfg.SMS_DEBUG || isSmsReady(conf.sms),
+      },
       // 活动日期时间可选范围：应用安装时间起最长 100 年（毫秒时间戳，前端按本地时区展示）
       date_bounds: { min_ms: dbBounds.minMs, max_ms: dbBounds.maxMs, installed_at: dbBounds.installed_at },
     });

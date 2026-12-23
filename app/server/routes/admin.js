@@ -15,6 +15,8 @@ const {
   isPhone,
   normalizePhone,
   str,
+  proxyPublicEndpoint,
+  effectiveSiteUrl,
 } = require('../util');
 const { validatePassword, validateUsername, hashPassword, getAdmin } = require('../auth');
 const { getConfig, saveConfig } = require('../db');
@@ -49,15 +51,6 @@ function lanIPv4List() {
     return 3;
   };
   return out.sort((a, b) => rank(a) - rank(b));
-}
-
-// 启用内置反向代理时自动生成的公网访问地址（通配证书取裸域名；443 省略端口）
-function proxyPublicEndpoint(domain, port) {
-  const host = String(domain || '').trim().replace(/^\*\./, '');
-  if (!host) return '';
-  const p = Number(port) || 0;
-  if (!p || p === 443) return `https://${host}`;
-  return `https://${host}:${p}`;
 }
 
 // 保存前校验代理配置：先校验端口范围，再校验不能与主服务端口冲突，最后在启用时加载证书
@@ -355,12 +348,13 @@ function register(router, { db, cfg, proxyLog, getProxy }) {
   function settingsView() {
     const conf = getConfig(db, cfg);
     const proxyPort = conf.proxy_port || cfg.HTTPS_PORT;
+    const effectiveSite = effectiveSiteUrl(conf, cfg.HTTPS_PORT);
     return {
       settings: {
         siteTitle: conf.site_title,
         publicEndpoint: conf.proxy_enabled
           ? proxyPublicEndpoint(conf.proxy_cert_domain, proxyPort)
-          : conf.site_url || '',
+          : effectiveSite,
         proxyEnabled: !!conf.proxy_enabled,
         proxyPort,
         proxyCertDomain: conf.proxy_cert_domain || '',
@@ -369,7 +363,7 @@ function register(router, { db, cfg, proxyLog, getProxy }) {
         registerMode: cfg.SMS_DEBUG || isSmsReady(conf.sms) ? 'sms' : 'invite',
       },
       config: {
-        site_url: conf.site_url,
+        site_url: effectiveSite,
         site_title: conf.site_title,
         proxy_enabled: !!conf.proxy_enabled,
         proxy_port: conf.proxy_port,
@@ -491,9 +485,27 @@ function register(router, { db, cfg, proxyLog, getProxy }) {
     const finalEnabled = hasEnabled ? enabled : !!cur.proxy_enabled;
     const finalDomain = hasDomain ? domain : cur.proxy_cert_domain || '';
     const finalStoredPort = hasPort ? normalizedPort : cur.proxy_port;
+    const oldProxyAuto = cur.proxy_cert_domain
+      ? proxyPublicEndpoint(cur.proxy_cert_domain, cur.proxy_port || cfg.HTTPS_PORT)
+      : '';
+    const submittedEndpoint = body.site_url !== undefined || body.publicEndpoint !== undefined
+      ? String(body.publicEndpoint !== undefined ? body.publicEndpoint : body.site_url || '').trim().replace(/\/+$/, '')
+      : undefined;
     // 启用内置反向代理后，公网访问地址始终由证书域名与生效端口自动生成
     if (finalEnabled) {
       patch.site_url = proxyPublicEndpoint(finalDomain, finalStoredPort || cfg.HTTPS_PORT);
+    } else {
+      // 关闭内置反向代理后，历史自动生成的代理地址不再保留，自动回退到当前访问地址；
+      // 显式填写了其它外部代理地址时仍按用户填写保留
+      const candidate = submittedEndpoint !== undefined
+        ? submittedEndpoint
+        : (patch.site_url !== undefined ? String(patch.site_url).trim().replace(/\/+$/, '') : String(cur.site_url || '').trim().replace(/\/+$/, ''));
+      const legacyAutos = [
+        oldProxyAuto,
+        finalDomain ? proxyPublicEndpoint(finalDomain, finalStoredPort || cfg.HTTPS_PORT) : '',
+      ].filter(Boolean);
+      if (candidate && legacyAutos.includes(candidate)) patch.site_url = '';
+      else if (submittedEndpoint !== undefined) patch.site_url = candidate;
     }
     saveConfig(db, patch, cur);
     sendJson(res, 200, settingsView());
@@ -597,7 +609,7 @@ function register(router, { db, cfg, proxyLog, getProxy }) {
       lan_ip: lanIps[0] || '',
       lan_ips: lanIps,
       gateway_socket: cfg.GATEWAY_SOCKET || '(开发模式未启用)',
-      site_url: conf.site_url,
+      site_url: effectiveSiteUrl(conf, cfg.HTTPS_PORT),
       data_dir: cfg.DATA_DIR,
       db_path: cfg.DB_PATH,
       fnos_cert_index: cfg.FNOS_CERT_INDEX,

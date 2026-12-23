@@ -69,16 +69,15 @@ body.join {
 .join-top .brand-name { font-size: 15px; font-weight: 700; letter-spacing: 0.2px; }
 .app-brand { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink); text-decoration: none; }
 .app-brand:hover { text-decoration: none; color: var(--ink); }
-.app-brand-mark {
+.app-brand .app-logo {
+  display: block;
   flex: 0 0 auto;
   width: 30px; height: 30px;
-  display: grid; place-items: center;
-  border-radius: 10px;
-  background: linear-gradient(140deg, var(--theme) 0%, var(--theme-strong) 100%);
-  color: var(--theme-ink);
-  box-shadow: 0 4px 10px var(--theme-glow);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  object-fit: contain;
 }
-.app-brand-mark .ico { width: 17px; height: 17px; }
 .join-top-right { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; margin-left: auto; }
 .join-theme-btn.btn-icon { flex: 0 0 auto; width: 34px; height: 34px; min-height: 34px; padding: 0; border-radius: 10px; }
 .status-pill {
@@ -695,11 +694,13 @@ body.join {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--dur) ease;
 }
-.drawer-head:hover { background: var(--card-2); }
-.drawer-head:active { background: var(--soft-bg); }
-.drawer-head:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+/* 悬停只在右侧箭头按钮上高亮，标题整行保持静止 */
+.drawer-arrow:hover,
+.drawer-head:focus-visible .drawer-arrow { background: var(--theme-soft); color: var(--theme-deep); transform: scale(1.08); }
+.drawer.is-open .drawer-arrow:hover,
+.drawer.is-open .drawer-head:focus-visible .drawer-arrow { transform: rotate(90deg) scale(1.08); }
+.drawer-head:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: 18px; }
 .drawer-title { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
 .drawer-ico {
   flex: 0 0 auto;
@@ -870,7 +871,8 @@ body.join {
 @keyframes drawerIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
 
 /* ---------- 响应式 ---------- */
-@media (max-width: 560px) {
+/* 全屏 App 外壳只用于触屏窄设备；PC 端任意窗口宽度都不套手机外壳 */
+@media (max-width: 560px) and (hover: none), (max-width: 560px) and (pointer: coarse) {
   .app-frame {
     padding: 0;
     align-items: stretch;
@@ -913,9 +915,11 @@ body.join {
   .pk-stock { width: 100%; flex-direction: row; align-items: center; justify-content: space-between; }
 }
 
-/* ---------- PC 宽屏独立自适应（960px 起）：取消手机外壳，改为网页双栏布局 ---------- */
-@media (min-width: 960px) {
+/* ---------- PC 等鼠标精确指针设备：任意窗口宽度都取消手机外壳，改为通栏网页版式 ---------- */
+/* 960px 及以上为双栏；窄于 960px 为 720px 居中的单列网页，不再出现居中手机壳 */
+@media (hover: hover) and (pointer: fine), (min-width: 960px) {
   body.join {
+    --ev-page-max: 720px;
     overflow-x: hidden;
     overflow-y: auto;
     background: var(--bg);
@@ -951,14 +955,13 @@ body.join {
     position: sticky;
     top: 0;
     z-index: 30;
-    padding: 15px max(28px, calc((100vw - 1160px) / 2)) 15px;
+    padding: 15px max(28px, calc((100vw - var(--ev-page-max)) / 2)) 15px;
     background: color-mix(in srgb, var(--card) 86%, transparent);
     border-bottom: 1px solid var(--line);
   }
   .join-top .brand-name { font-size: 17px; }
   .app-brand { gap: 10px; }
-  .app-brand-mark { width: 34px; height: 34px; border-radius: 11px; }
-  .app-brand-mark .ico { width: 19px; height: 19px; }
+  .app-brand .app-logo { width: 34px; height: 34px; }
   .join-top-right { gap: 10px; }
   .status-pill { height: 32px; padding: 0 12px; gap: 6px; font-size: 12.5px; }
   .join-code { min-height: 32px; padding: 5px 12px; font-size: 12.5px; }
@@ -968,28 +971,20 @@ body.join {
   .join-main {
     flex: 1 0 auto;
     overflow: visible;
-    padding: 26px max(28px, calc((100vw - 1160px) / 2)) 40px;
+    padding: 26px max(28px, calc((100vw - var(--ev-page-max)) / 2)) 40px;
   }
-  .join-main > section { max-width: 1160px; margin-left: auto; margin-right: auto; }
+  .join-main > section { max-width: var(--ev-page-max); margin-left: auto; margin-right: auto; }
   .join-main > .loading-box,
   .join-main > .notice-card { max-width: 480px; margin-top: 48px; margin-bottom: 24px; }
 
-  /* 双栏：左列活动头图 + 抽奖主面板；右列奖品 / 介绍 / 规则 */
-  .ev-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1.12fr) minmax(340px, 0.88fr);
-    gap: 22px;
-    align-items: start;
-  }
+  /* 单列默认：主列在上，抽屉区在下（960px 起改为双栏） */
+  .ev-grid { display: block; }
   .ev-main-col { min-width: 0; }
   .ev-side-col {
-    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 14px;
-    align-self: start;
-    position: sticky;
-    top: 84px;
+    margin-top: 20px;
   }
   .ev-side-col .join-section { margin-top: 0; }
 
@@ -1048,13 +1043,31 @@ body.join {
   .join-text-card { padding: 14px 16px; font-size: 13.5px; line-height: 1.85; }
   .join-section .card.empty { padding: 30px 16px; }
 
-  /* 宽屏不使用 App 底部导航与页脚贴底 */
+  /* 网页版式统一隐藏 App 底部导航与页脚贴底 */
   .app-tabbar { display: none !important; }
   .join-footer {
     flex: 0 0 auto;
     padding: 14px 28px 24px;
     font-size: 12px;
     background: transparent;
+  }
+}
+
+/* ---------- 960px 起：宽屏双栏，右侧抽屉吸顶 ---------- */
+@media (min-width: 960px) {
+  body.join { --ev-page-max: 1160px; }
+  .ev-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(340px, 0.88fr);
+    gap: 22px;
+    align-items: start;
+  }
+  .ev-side-col {
+    min-width: 0;
+    margin-top: 0;
+    align-self: start;
+    position: sticky;
+    top: 84px;
   }
 }
 
