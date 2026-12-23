@@ -1,6 +1,6 @@
 'use strict';
 
-// 认证：商户账号密码、商户会话、参与者令牌、统一网关管理员身份
+// 认证：用户账号密码、用户会话、参与者令牌、统一网关管理员身份
 
 const crypto = require('crypto');
 const { HttpError, nowIso, randomToken, sha256hex, parseCookies, serializeCookie } = require('./util');
@@ -38,7 +38,7 @@ function validatePassword(pw) {
 
 function validateUsername(name) {
   const s = String(name || '').trim();
-  if (!/^[A-Za-z0-9_.@-]{3,32}$/.test(s)) throw new HttpError(400, '商户账号需为 3-32 位字母、数字或 _ . @ -');
+  if (!/^[A-Za-z0-9_.@-]{3,32}$/.test(s)) throw new HttpError(400, '用户账号需为 3-32 位字母、数字或 _ . @ -');
   return s;
 }
 
@@ -100,7 +100,7 @@ function destroyMerchantSession(db, req) {
 
 function requireMerchant(db, req) {
   const session = getMerchantSession(db, req);
-  if (!session) throw new HttpError(401, '请先登录商户后台');
+  if (!session) throw new HttpError(401, '请先登录活动后台');
   return session;
 }
 

@@ -3,7 +3,7 @@
 飞牛 fnOS 上的抽奖与活动运营工具，应用标识 `com.haozi.lottery`。后端只用 Node.js 内置模块和 SQLite，前端是原生 HTML / CSS / JS，没有 npm 依赖，装了 `nodejs_v22` 就能跑。
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.0-blue" alt="version">
+  <img src="https://img.shields.io/badge/version-1.0.1-blue" alt="version">
   <img src="https://img.shields.io/badge/Node.js-22-green" alt="nodejs">
   <img src="https://img.shields.io/badge/JavaScript-ES2022-yellow" alt="javascript">
   <img src="https://img.shields.io/badge/database-SQLite-003B57" alt="sqlite">
@@ -17,11 +17,12 @@
 - 参与方式分游客自助、预录名单、两者兼容，手机号作为凭证，可选接阿里云短信验证码。
 - 奖品支持名称、等级、库存、权重、内置图标和上传图片，可设「谢谢参与」，过期图片自动清理。
 - 中奖发放支持快递邮寄、线下当面领取、中奖者自选，可导出中奖与收货汇总 CSV（带公式注入防护）。
-- 总后台管商户、活动、中奖与收货、反向代理和系统设置；商户后台管自己的活动、奖品、名单和分享。
+- 总后台管用户、活动、中奖与收货、反向代理和系统设置；活动后台管自己的活动、奖品、名单和分享。
 - 活动大屏 `/screen/:code?key=...` 自动切换倒计时阶段，实时展示参与人数与结果。
 - 六套活动主题色，全站跟随 fnOS 深浅主题，也能手动切和自定义强调色。
 - 可选内置 HTTPS 反向代理，直接读 fnOS「证书管理」里的证书，续期后每 30 秒检测并热重载，默认关闭。
 - 主服务 HTTP 端口直接访问、不强制跳转；安装向导只让填这一个端口（默认 `16689`），其它都装完再设。
+- 后台响应式支持移动端左侧抽屉导航；「内网访问」按 NAS 局域网 IPv4 与主服务端口自动生成地址。
 
 ## 目录
 
@@ -93,9 +94,17 @@ node index.js
 ```powershell
 node ..\..\scripts\test-e2e.js
 node ..\..\scripts\test-proxy-security.js
+node ..\..\scripts\test-proxy.js
 ```
 
-## 更新日志
+
+### v1.0.1（2026-12-23）
+- 新增奖品内定（总后台按用户授权，默认关闭）与内定库存预留规则，修复倒计时/库存/状态流转边界。
+- 总后台「商户管理」全面改称「用户管理」，页面、弹窗、提示与文档统一用户口径。
+- 反向代理页内网访问地址改用 NAS 局域网 IPv4，取不到时不回退 127.0.0.1 / localhost。
+- 顶栏身份与移动端系统状态条排版修复；活动状态徽标同步显示已开奖。
+- 全部下拉框改为自定义下拉组件；默认限流按 1000 人同出口 IP 调整。
+- 总后台「系统设置」新增活动后台自助注册开关：默认关闭，开启后 /m 显示注册入口；配置阿里云短信时使用短信验证码验证，未配置时使用管理员邀请码验证（可生成/清空/轮换），并有限流与账号、手机号唯一性校验。
 
 ### v1.0.0（2026-12-22）
 
@@ -103,6 +112,12 @@ node ..\..\scripts\test-proxy-security.js
 - 修复安装后在 NAS 上打不开：网关前缀从 `/app/com.haozi.lottery` 改为无点号的 `/app/com-haozi-lottery`，符合飞牛官方「公开路径避免点号」的要求；同步后端、前端、总后台资源与生命周期脚本。
 - 网关 Socket 路径改为遵循 `${TRIM_APPDEST}/app.sock`，与官方文档一致。
 - 补充本 README。
+
+### v1.0.0 界面与移动端修正（2026-12-23）
+
+- 总后台与活动后台在 ≤980px 改为左侧抽屉导航（顶栏菜单按钮、关闭按钮、遮罩、背景滚动锁定，桌面宽度自动复位），首访浮窗在窄屏收紧排版。
+- 总后台「内网访问」改用 `/api/admin/system`、`/api/admin/overview` 返回的 `lan_ip`/`lan_ips`（NAS 局域网 IPv4）与主服务 HTTP 端口拼接地址。
+- 「反馈建议」粉丝群文案改为「豪子」粉丝群，敏感信息提示改为标题 + 正文两行；「HTTPS 访问地址」提示框与字段间距统一为 14px。
 
 <details>
 <summary><b>历史日志（点击展开）</b></summary>

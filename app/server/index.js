@@ -69,13 +69,13 @@ async function main() {
   if (conf.proxy_enabled) {
     log(`内置反向代理：已启用（端口 ${conf.proxy_port || cfg.HTTPS_PORT}，证书域名 ${conf.proxy_cert_domain || '未选择'}）`);
   } else {
-    log('内置反向代理：未启用（可在总后台「反向代理」中开启，重启应用后生效）');
+    log('内置反向代理：未启用（可在总后台「反向代理」中开启并点击「使设置生效」）');
   }
   log(`数据目录：${cfg.DATA_DIR}`);
   log(`数据库：${cfg.DB_PATH}`);
   if (cfg.DEV) {
     log(`总后台调试地址：http://127.0.0.1:${cfg.HTTP_PORT}${cfg.GATEWAY_PREFIX}/admin/`);
-    log(`商户后台：http://127.0.0.1:${cfg.HTTP_PORT}/m/  参与首页：http://127.0.0.1:${cfg.HTTP_PORT}/`);
+    log(`活动后台：http://127.0.0.1:${cfg.HTTP_PORT}/m/  参与首页：http://127.0.0.1:${cfg.HTTP_PORT}/`);
   }
 
   let stopping = false;

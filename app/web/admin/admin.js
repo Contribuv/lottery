@@ -22,7 +22,7 @@
     '若已从桌面进入，请刷新页面或重新登录飞牛 fnOS 后再试。',
   ];
   const FORBIDDEN_TIPS = [
-    '当前飞牛 fnOS 账号不是管理员，无法管理商户与系统设置。',
+    '当前飞牛 fnOS 账号不是管理员，无法管理用户与系统设置。',
     '请使用飞牛 fnOS 管理员账号登录后，从桌面重新打开应用。',
     '普通账号请前往活动后台登录使用。',
   ];
@@ -61,6 +61,7 @@
     S.seq += 1;
     resetPage();
     closeAllModals();
+    setNavOpen(false);
     qs('#boot-view').hidden = true;
     qs('#app-view').hidden = true;
     qs('#gate-view').hidden = false;
@@ -109,7 +110,6 @@
   function errorCard(message, onRetry) {
     return el('div', { class: 'card' }, el('div', { class: 'empty' },
       el('span', { class: 'empty-icon', html: U.icon('alert', 18) }),
-      el('div', { class: 'empty-title' }, '加载失败'),
       el('div', { class: 'mb-16' }, message || '请稍后重试'),
       el('button', { class: 'btn btn-primary', type: 'button', onclick: () => { if (typeof onRetry === 'function') onRetry(); } }, '重试')
     ));
@@ -188,8 +188,9 @@
 
   function themeOf(ev) { return THEMES.includes(ev && ev.theme) ? ev.theme : 'red'; }
 
-  function statusBadgeHtml(status) {
-    return `<span class="badge ${STATUS_BADGES[status] || 'badge-muted'}">${esc(STATUS_LABELS[status] || status || '—')}</span>`;
+  function statusBadgeHtml(ev) {
+    const st = U.eventState(ev);
+    return `<span class="badge ${st.badge}">${esc(st.label)}</span>`;
   }
 
   function rangeText(ev) {
@@ -217,7 +218,10 @@
     qs('#side-name').textContent = name;
     qs('#side-account').textContent = 'UID ' + (S.me.admin.uid || '—');
     qs('#side-avatar').textContent = Array.from(name)[0] || '管';
-    qs('#top-admin').textContent = '管理员 · ' + name;
+    const adminNameEl = qs('#top-admin-name');
+    if (adminNameEl) adminNameEl.textContent = name;
+    const chip = qs('#top-admin');
+    if (chip) chip.title = '管理员 · ' + name;
   }
 
   // ---------- 启动 ----------
@@ -303,6 +307,7 @@
 
   async function render() {
     if (!S.me) return;
+    setNavOpen(false);
     resetPage();
     const seq = ++S.seq;
     S.gateVisible = false;
@@ -325,7 +330,6 @@
         view.innerHTML = '';
         view.appendChild(el('div', { class: 'card' }, el('div', { class: 'empty' },
           el('span', { class: 'empty-icon', html: U.icon('search', 18) }),
-          el('div', { class: 'empty-title' }, '页面不存在'),
           el('div', { class: 'mb-16' }, '你访问的页面不存在或已被移动。'),
           el('a', { class: 'btn btn-primary', href: '#/overview' }, '返回概览')
         )));
@@ -365,13 +369,13 @@
     const recentEvents = data.recent_events || [];
     const recentWinners = data.recent_winners || [];
     const running = n(st.running_events);
-    const heroLine = `共 ${n(st.merchants)} 个商户（启用 ${n(st.active_merchants)} 个）、${n(st.events)} 个活动；` +
+    const heroLine = `共 ${n(st.merchants)} 个用户（启用 ${n(st.active_merchants)} 个）、${n(st.events)} 个活动；` +
       (running > 0
         ? `当前有 ${running} 个活动正在进行中${n(st.unshipped) > 0 ? `，还有 ${n(st.unshipped)} 位中奖者等待发放。` : '，暂无待发放提醒。'}`
         : '当前没有进行中的活动，可前往活动总览查看全部活动。');
 
     const statCards = [
-      { label: '商户总数', num: n(st.merchants), ico: 'store', sub: `启用中 ${n(st.active_merchants)} 个`, cls: '', href: '#/merchants' },
+      { label: '用户总数', num: n(st.merchants), ico: 'store', sub: `启用中 ${n(st.active_merchants)} 个`, cls: '', href: '#/merchants' },
       { label: '活动总数', num: n(st.events), ico: 'calendar', sub: `进行中 ${running} 个`, cls: '', href: '#/events' },
       { label: '参与人次', num: n(st.participants), ico: 'users', sub: '所有活动的参与记录', cls: '', href: '#/events' },
       { label: '中奖人数', num: n(st.winners), ico: 'trophy', sub: '所有活动的中奖记录', cls: 'accent', href: '#/winners' },
@@ -394,10 +398,10 @@
       ? `已启用（HTTPS ${proxyPort}${sys.proxy_cert_domain ? ` · ${sys.proxy_cert_domain}` : ''}）`
       : '未启用';
     const sysStrip = `<div class="sys-strip">
-      <span class="sys-item"><span class="sys-dot ${smsReady ? '' : 'warn'}"></span><span class="sys-label">短信服务：</span><b>${smsReady ? (smsDebug ? '调试模式可用' : '已就绪') : '未配置'}</b></span>
-      <span class="sys-item"><span class="sys-dot ${proxyEnabled ? '' : 'warn'}"></span><span class="sys-label">内置反向代理：</span><b>${esc(proxyStateText)}</b></span>
-      <span class="sys-item"><span class="sys-label">端口：</span><b>主服务 HTTP ${esc(String(sys.http_port || '—'))} / 默认反代 HTTPS ${esc(String(sys.proxy_port_default || '—'))}</b></span>
-      <span class="sys-item"><span class="sys-label">版本：</span><b>v${esc(String(sys.version || '—'))}</b></span>
+      <span class="sys-item sys-item-sms"><span class="sys-dot ${smsReady ? '' : 'warn'}"></span><span class="sys-label">短信服务：</span><b>${smsReady ? (smsDebug ? '调试模式可用' : '已就绪') : '未配置'}</b></span>
+      <span class="sys-item sys-item-proxy"><span class="sys-dot ${proxyEnabled ? '' : 'warn'}"></span><span class="sys-label">内置反向代理：</span><b>${esc(proxyStateText)}</b></span>
+      <span class="sys-item sys-item-port"><span class="sys-label">端口：</span><b>主服务 HTTP ${esc(String(sys.http_port || '—'))} / 默认反代 HTTPS ${esc(String(sys.proxy_port_default || '—'))}</b></span>
+      <span class="sys-item sys-item-version"><span class="sys-label">版本：</span><b>v${esc(String(sys.version || '—'))}</b></span>
       <span class="sys-spacer"></span>
       <a href="#/settings">系统设置</a>
     </div>`;
@@ -411,7 +415,7 @@
           <div class="recent-title">${esc(ev.title)}</div>
           <div class="recent-sub">${esc(ev.merchant_name || '—')} · ${esc(TYPE_LABELS[ev.type] || ev.type || '')} · 参与 ${n(s2.participants)} · 中奖 ${n(s2.winners)}</div>
         </div>
-        <div class="recent-right">${statusBadgeHtml(ev.status)}<span class="cell-sub">${esc(fmtShort(ev.updated_at || ev.created_at))}</span></div>
+        <div class="recent-right">${statusBadgeHtml(ev)}<span class="cell-sub">${esc(fmtShort(ev.updated_at || ev.created_at))}</span></div>
       </div>`;
     }).join('') : `<div class="recent-empty"><span class="big">${U.icon('calendar', 18)}</span>还没有活动，可在活动后台创建活动。</div>`;
 
@@ -444,7 +448,7 @@
           <p>${esc(heroLine)}</p>
         </div>
         <div class="ad-hero-actions">
-          <a class="btn btn-primary" href="#/merchants?new=1">${U.icon('plus', 14)}新增商户</a>
+          <a class="btn btn-primary" href="#/merchants?new=1">${U.icon('plus', 14)}新增用户</a>
           <a class="btn btn-ghost" href="#/events">活动总览</a>
           <a class="btn btn-ghost" href="#/winners">中奖与收货</a>
         </div>
@@ -487,7 +491,7 @@
     }
   }
 
-  // ---------- 商户管理 ----------
+  // ---------- 用户管理 ----------
   function openMerchantModal(merchant, onDone) {
     const isEdit = !!merchant;
     const m = merchant || {};
@@ -506,21 +510,29 @@
       <div class="form-error" id="mm-error" hidden></div>
       <div class="form-grid">
         <div class="field">
-          <label class="label" for="mm-username">商户账号<span class="req">*</span></label>
+          <label class="label" for="mm-username">用户账号<span class="req">*</span></label>
           <input class="input" id="mm-username" maxlength="32" value="${esc(m.username || '')}" placeholder="3-32 位字母、数字或 _ . @ -" autocomplete="off" autocapitalize="off" spellcheck="false"${isEdit ? ' disabled' : ''}>
-          <div class="hint">${isEdit ? '账号创建后不可修改，商户使用该账号登录。' : '3-32 位字母、数字或 _ . @ -，创建后不可修改。'}</div>
+          <div class="hint">${isEdit ? '账号创建后不可修改，用户使用该账号登录。' : '3-32 位字母、数字或 _ . @ -，创建后不可修改。'}</div>
         </div>
         <div class="field">
-          <label class="label" for="mm-name">商户名称<span class="req">*</span></label>
+          <label class="label" for="mm-name">用户名称<span class="req">*</span></label>
           <input class="input" id="mm-name" maxlength="30" value="${esc(m.display_name || '')}" placeholder="例如：市场部 / 张三" autocomplete="off">
         </div>
         <div class="field">
           <label class="label" for="mm-phone">联系电话</label>
-          <input class="input" id="mm-phone" maxlength="20" value="${esc(m.phone || '')}" placeholder="选填，用于联系商户" autocomplete="off" inputmode="tel">
+          <input class="input" id="mm-phone" maxlength="20" value="${esc(m.phone || '')}" placeholder="选填，用于联系用户" autocomplete="off" inputmode="tel">
         </div>
         <div class="field">
           <label class="label" for="mm-note">备注</label>
           <input class="input" id="mm-note" maxlength="100" value="${esc(m.note || '')}" placeholder="选填，最多 100 字" autocomplete="off">
+        </div>
+        <div class="field">
+          <label class="switch">
+            <input type="checkbox" id="mm-fix"${m.can_fix_prize ? ' checked' : ''}>
+            <span class="switch-track"></span>
+            <span class="switch-text">允许奖品内定</span>
+          </label>
+          <div class="hint">默认关闭。开启后，该用户可在活动奖品中指定内定中奖人手机号；关闭会清除该用户已有奖品的内定设置并释放预留库存。</div>
         </div>
         ${pwFields}
       </div>
@@ -536,12 +548,12 @@
     };
     body.addEventListener('input', (e) => { if (e.target && e.target.classList) e.target.classList.remove('is-invalid'); });
     openModal({
-      title: isEdit ? '编辑商户' : '新增商户',
+      title: isEdit ? '编辑用户' : '新增用户',
       body,
       actions: [
         { text: '取消', kind: 'ghost' },
         {
-          text: isEdit ? '保存修改' : '创建商户',
+          text: isEdit ? '保存修改' : '创建用户',
           kind: 'primary',
           onClick: async () => {
             errBox.hidden = true;
@@ -549,29 +561,38 @@
             const displayName = qs('#mm-name', body).value.trim();
             const phone = qs('#mm-phone', body).value.trim();
             const note = qs('#mm-note', body).value.trim();
-            if (!isEdit) {
-              if (!username) return fail('请填写商户账号', '#mm-username');
-              if (!/^[A-Za-z0-9_.@-]{3,32}$/.test(username)) return fail('商户账号需为 3-32 位字母、数字或 _ . @ -', '#mm-username');
+            const canFix = !!qs('#mm-fix', body).checked;
+            if (isEdit && m.can_fix_prize && !canFix) {
+              const ok = await confirmDialog({
+                title: '关闭奖品内定',
+                message: `确定关闭用户「${m.display_name || m.username}」的奖品内定权限吗？\n关闭后会清除其所有活动奖品已设置的内定中奖人，并释放预留库存。`,
+                okText: '确认关闭', danger: true,
+              });
+              if (!ok) return false;
             }
-            if (!displayName) return fail('请填写商户名称', '#mm-name');
-            if (displayName.length > 30) return fail('商户名称最多 30 个字', '#mm-name');
+            if (!isEdit) {
+              if (!username) return fail('请填写用户账号', '#mm-username');
+              if (!/^[A-Za-z0-9_.@-]{3,32}$/.test(username)) return fail('用户账号需为 3-32 位字母、数字或 _ . @ -', '#mm-username');
+            }
+            if (!displayName) return fail('请填写用户名称', '#mm-name');
+            if (displayName.length > 30) return fail('用户名称最多 30 个字', '#mm-name');
             if (phone && !/^[0-9+\-\s]{5,20}$/.test(phone)) return fail('联系电话格式不正确', '#mm-phone');
             if (note.length > 100) return fail('备注最多 100 个字', '#mm-note');
             let payload;
             if (isEdit) {
-              payload = { display_name: displayName, phone, note };
+              payload = { display_name: displayName, phone, note, can_fix_prize: canFix };
             } else {
               const pw = qs('#mm-password', body).value;
               const pw2 = qs('#mm-password2', body).value;
               if (pw.length < 8 || pw.length > 128) return fail('初始密码长度需为 8-128 位', '#mm-password');
               if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return fail('初始密码需同时包含字母和数字', '#mm-password');
               if (pw !== pw2) return fail('两次输入的密码不一致', '#mm-password2');
-              payload = { username, password: pw, display_name: displayName, phone, note };
+              payload = { username, password: pw, display_name: displayName, phone, note, can_fix_prize: canFix };
             }
             try {
               if (isEdit) await api('PUT', `/api/admin/merchants/${m.id}`, payload);
               else await api('POST', '/api/admin/merchants', payload);
-              toast(isEdit ? '商户信息已保存' : '商户创建成功', 'ok');
+              toast(isEdit ? '用户信息已保存' : '用户创建成功', 'ok');
               if (typeof onDone === 'function') onDone();
               return true;
             } catch (err) {
@@ -590,7 +611,7 @@
     const body = el('div');
     body.innerHTML = `
       <div class="form-error" id="rp-error" hidden></div>
-      <p class="hint" style="margin-bottom:12px;line-height:1.7">正在为商户 <b>${esc(m.display_name || m.username)}</b>（<span class="mono">@${esc(m.username)}</span>）重置登录密码。重置后该商户所有已登录会话将立即失效，需使用新密码重新登录。</p>
+      <p class="hint" style="margin-bottom:12px;line-height:1.7">正在为用户 <b>${esc(m.display_name || m.username)}</b>（<span class="mono">@${esc(m.username)}</span>）重置登录密码。重置后该用户所有已登录会话将立即失效，需使用新密码重新登录。</p>
       <div class="field">
         <label class="label" for="rp-new">新密码</label>
         <input class="input" id="rp-new" type="password" maxlength="128" placeholder="8-128 位，需同时包含字母和数字" autocomplete="new-password">
@@ -610,7 +631,7 @@
     };
     body.addEventListener('input', (e) => { if (e.target && e.target.classList) e.target.classList.remove('is-invalid'); });
     openModal({
-      title: '重置商户密码',
+      title: '重置用户密码',
       body,
       actions: [
         { text: '取消', kind: 'ghost' },
@@ -626,7 +647,7 @@
             if (pw !== pw2) return fail('两次输入的新密码不一致', '#rp-new2');
             try {
               await api('POST', `/api/admin/merchants/${m.id}/reset-password`, { password: pw });
-              toast('密码已重置，该商户需使用新密码重新登录', 'ok');
+              toast('密码已重置，该用户需使用新密码重新登录', 'ok');
               return true;
             } catch (err) {
               if (err && err.status === 401) return false;
@@ -645,7 +666,7 @@
     const run = async () => {
       try {
         await api('PUT', `/api/admin/merchants/${m.id}`, { status: disable ? 'disabled' : 'active' });
-        toast(disable ? '商户已停用，其登录会话已失效' : '商户已启用', 'ok');
+        toast(disable ? '用户已停用，其登录会话已失效' : '用户已启用', 'ok');
         if (typeof onDone === 'function') onDone();
       } catch (err) {
         if (err && (err.status === 401 || err.status === 403)) return;
@@ -654,9 +675,9 @@
     };
     if (!disable) { run(); return; }
     confirmDialog({
-      title: '停用商户',
-      message: `确定停用商户「${m.display_name || m.username}」吗？\n\n停用后该账号将无法登录活动后台，已登录的会话会立即失效；其名下的活动与数据会保留。`,
-      okText: '停用商户',
+      title: '停用用户',
+      message: `确定停用用户「${m.display_name || m.username}」吗？\n\n停用后该账号将无法登录活动后台，已登录的会话会立即失效；其名下的活动与数据会保留。`,
+      okText: '停用用户',
       danger: true,
     }).then((ok) => { if (ok) run(); });
   }
@@ -666,20 +687,20 @@
     if (count > 0) {
       alertDialog({
         title: '暂时无法删除',
-        message: `该商户名下还有 ${count} 个活动，暂时不能删除。\n\n请先删除该商户名下的全部活动，或停用商户以禁止其登录。`,
+        message: `该用户名下还有 ${count} 个活动，暂时不能删除。\n\n请先删除该用户名下的全部活动，或停用用户以禁止其登录。`,
       });
       return;
     }
     confirmDialog({
-      title: '删除商户',
-      message: `确定删除商户「${m.display_name || m.username}」（@${m.username}）吗？\n\n该商户名下没有任何活动，删除后账号将无法恢复。`,
-      okText: '删除商户',
+      title: '删除用户',
+      message: `确定删除用户「${m.display_name || m.username}」（@${m.username}）吗？\n\n该用户名下没有任何活动，删除后账号将无法恢复。`,
+      okText: '删除用户',
       danger: true,
     }).then(async (ok) => {
       if (!ok) return;
       try {
         await api('DELETE', `/api/admin/merchants/${m.id}`);
-        toast('商户已删除', 'ok');
+        toast('用户已删除', 'ok');
         if (typeof onDone === 'function') onDone();
       } catch (err) {
         if (err && (err.status === 401 || err.status === 403)) return;
@@ -691,20 +712,20 @@
   async function renderMerchants(view, seq, q) {
     const data = await api('GET', '/api/admin/merchants');
     if (seq !== S.seq) return;
-    setPageTitle('商户管理');
+    setPageTitle('用户管理');
     let list = data.merchants || [];
     const state = { q: '', status: 'all' };
 
     view.innerHTML = `
       <div class="page-head">
-        <div><h2>商户管理</h2><p>创建账号并分配给活动负责人；负责人可在活动后台自主创建活动、配置奖品与查看参与结果。</p></div>
+        <div><p>创建账号并分配给活动负责人；负责人可在活动后台自主创建活动、配置奖品与查看参与结果。</p></div>
         <div class="page-head-actions">
           <button class="btn btn-ghost" type="button" id="btn-merchants-refresh">${U.icon('refresh', 14)}刷新</button>
-          <button class="btn btn-primary" type="button" id="btn-merchant-new">${U.icon('plus', 14)}新增商户</button>
+          <button class="btn btn-primary" type="button" id="btn-merchant-new">${U.icon('plus', 14)}新增用户</button>
         </div>
       </div>
       <div class="table-toolbar">
-        <input class="input input-search" id="mf-q" maxlength="40" placeholder="搜索账号 / 商户名称 / 电话 / 备注" autocomplete="off">
+        <input class="input input-search" id="mf-q" maxlength="40" placeholder="搜索账号 / 用户名称 / 电话 / 备注" autocomplete="off">
         <select class="select" id="mf-status" aria-label="按状态筛选">
           <option value="all">全部状态</option>
           <option value="active">启用中</option>
@@ -722,29 +743,29 @@
       let rows = list;
       if (state.status !== 'all') rows = rows.filter((m) => m.status === state.status);
       if (kw) rows = rows.filter((m) => `${m.username || ''} ${m.display_name || ''} ${m.phone || ''} ${m.note || ''}`.toLowerCase().includes(kw));
-      countEl.textContent = `共 ${list.length} 个商户${rows.length !== list.length ? `，筛选出 ${rows.length} 个` : ''}`;
+      countEl.textContent = `共 ${list.length} 个用户${rows.length !== list.length ? `，筛选出 ${rows.length} 个` : ''}`;
       if (!list.length) {
         tableWrap.innerHTML = `<div class="card"><div class="empty">
           <span class="empty-icon">${U.icon('store', 18)}</span>
-          <div class="empty-title">还没有商户</div>
-          <div class="mb-16">创建第一个商户账号，再把账号和初始密码交给活动负责人。</div>
-          <button class="btn btn-primary" type="button" data-act="new">${U.icon('plus', 14)}新增商户</button>
+          <div class="empty-title">还没有用户</div>
+          <div class="mb-16">创建第一个用户账号，再把账号和初始密码交给活动负责人。</div>
+          <button class="btn btn-primary" type="button" data-act="new">${U.icon('plus', 14)}新增用户</button>
         </div></div>`;
         return;
       }
       if (!rows.length) {
         tableWrap.innerHTML = `<div class="card"><div class="empty">
           <span class="empty-icon">${U.icon('search', 18)}</span>
-          <div class="empty-title">没有符合条件的商户</div>
+          <div class="empty-title">没有符合条件的用户</div>
           <div class="mb-16">试试更换关键词或状态筛选。</div>
           <button class="btn btn-ghost" type="button" data-act="clear-filter">清空筛选</button>
         </div></div>`;
         return;
       }
       tableWrap.innerHTML = `<div class="table-wrap"><table class="table tbl-merchants">
-        <thead><tr><th>商户</th><th>账号</th><th>联系电话</th><th>活动 / 参与</th><th>状态</th><th>创建时间</th><th>操作</th></tr></thead>
+        <thead><tr><th>用户</th><th>账号</th><th>联系电话</th><th>活动 / 参与</th><th>状态</th><th>创建时间</th><th>操作</th></tr></thead>
         <tbody>${rows.map((m) => `<tr data-id="${m.id}">
-          <td><div class="cell-main">${esc(m.display_name || m.username)}</div>${m.note ? `<div class="cell-sub">${esc(m.note)}</div>` : ''}</td>
+          <td><div class="cell-main">${esc(m.display_name || m.username)}${m.can_fix_prize ? ' <span class="badge badge-info">可内定</span>' : ''}</div>${m.note ? `<div class="cell-sub">${esc(m.note)}</div>` : ''}</td>
           <td><span class="mono">${esc(m.username)}</span><div class="cell-sub">#${m.id}</div></td>
           <td>${m.phone ? esc(m.phone) : '<span class="muted">—</span>'}</td>
           <td><span class="num-strong">${n(m.event_count)}</span> 个活动<div class="cell-sub">参与 ${n(m.participant_count)} 人</div></td>
@@ -769,7 +790,7 @@
         paint();
       } catch (err) {
         if (seq !== S.seq || (err && (err.status === 401 || err.status === 403))) return;
-        toast((err && err.message) || '刷新商户列表失败', 'err');
+        toast((err && err.message) || '刷新用户列表失败', 'err');
       }
     };
 
@@ -889,7 +910,7 @@
     let loadSeq = 0;
     S.cleanups.push(() => { loadSeq += 1; });
 
-    const merchantOpts = ['<option value="">全部商户</option>'].concat(merchants.map((m) =>
+    const merchantOpts = ['<option value="">全部用户</option>'].concat(merchants.map((m) =>
       `<option value="${m.id}">${esc(m.display_name || m.username)}${m.status === 'disabled' ? '（已停用）' : ''}</option>`
     )).join('');
     const statusOpts = ['<option value="">全部状态</option>'].concat(EVENT_STATUSES.map((s) =>
@@ -901,15 +922,15 @@
 
     view.innerHTML = `
       <div class="page-head">
-        <div><h2>活动总览</h2><p>查看所有商户的抽奖活动、参与与中奖情况，并可直接开始、结束或删除活动。</p></div>
+        <div><p>查看所有用户的抽奖活动、参与与中奖情况，并可直接开始、结束或删除活动。</p></div>
         <div class="page-head-actions">
           <button class="btn btn-ghost" type="button" id="btn-events-refresh">${U.icon('refresh', 14)}刷新</button>
         </div>
       </div>
       <div class="card filter-card">
         <div class="filter-row">
-          <div class="filter-search"><input class="input" id="ef-q" maxlength="40" placeholder="搜索活动名称 / 活动码 / 商户" autocomplete="off" aria-label="搜索活动" value="${esc(state.q)}"></div>
-          <select class="select" id="ef-merchant" aria-label="按商户筛选">${merchantOpts}</select>
+          <div class="filter-search"><input class="input" id="ef-q" maxlength="40" placeholder="搜索活动名称 / 活动码 / 用户" autocomplete="off" aria-label="搜索活动" value="${esc(state.q)}"></div>
+          <select class="select" id="ef-merchant" aria-label="按用户筛选">${merchantOpts}</select>
           <select class="select" id="ef-status" aria-label="按状态筛选">${statusOpts}</select>
           <select class="select" id="ef-type" aria-label="按类型筛选">${typeOpts}</select>
           <button class="btn btn-ghost btn-sm" type="button" id="ef-reset">清空筛选</button>
@@ -956,7 +977,7 @@
             <span class="empty-icon">${U.icon('calendar', 18)}</span>
             <div class="empty-title">还没有活动</div>
             <div class="mb-16">负责人在活动后台创建活动后，会显示在这里。</div>
-            <a class="btn btn-primary" href="#/merchants">前往商户管理</a>
+            <a class="btn btn-primary" href="#/merchants">前往用户管理</a>
           </div></div>`;
         } else {
           listWrap.innerHTML = `<div class="card"><div class="empty">
@@ -969,7 +990,7 @@
         return;
       }
       listWrap.innerHTML = `<div class="table-wrap"><table class="table tbl-events">
-        <thead><tr><th>活动</th><th>活动码</th><th>商户</th><th>类型</th><th>状态</th><th>参与情况</th><th>时间</th><th class="col-act">操作</th></tr></thead>
+        <thead><tr><th>活动</th><th>活动码</th><th>用户</th><th>类型</th><th>状态</th><th>参与情况</th><th>时间</th><th class="col-act">操作</th></tr></thead>
         <tbody>${list.map((ev) => {
           const st = ev.stats || {};
           const settled = ev.type === 'countdown' && !!ev.countdown_settled;
@@ -981,7 +1002,7 @@
             <td><div class="ev-code-cell"><span class="code-pill mono">${esc(ev.code || '—')}</span><button class="btn btn-ghost btn-sm" type="button" data-copy="${esc(joinUrl(ev))}" data-copy-msg="参与链接已复制">复制链接</button></div></td>
             <td><div class="cell-main">${esc(ev.merchant_name || '—')}</div><div class="cell-sub mono">@${esc(ev.merchant_username || '')}</div></td>
             <td><span class="badge badge-theme" data-theme="${themeOf(ev)}">${esc(TYPE_LABELS[ev.type] || ev.type || '—')}</span></td>
-            <td>${statusBadgeHtml(ev.status)}${settled ? '<div class="cell-sub"><span class="mini-tag ok">已开奖</span></div>' : ''}</td>
+            <td>${statusBadgeHtml(ev)}</td>
             <td><span class="num-strong">${n(st.participants)}</span> 参与<div class="cell-sub">已抽奖 ${n(st.drawn)} · 中奖 ${n(st.winners)}${n(st.prelist) ? ` · 预录 ${n(st.prelist)}` : ''}</div></td>
             <td class="nowrap">${esc(rangeText(ev))}<div class="cell-sub">创建 ${esc(fmtShort(ev.created_at))}</div></td>
             <td class="col-act"><div class="act-group">
@@ -1104,7 +1125,7 @@
     const qr = qrSvg(link);
 
     const chips = [
-      `商户：${esc(ev.merchant_name || '—')}${ev.merchant_username ? `（@${esc(ev.merchant_username)}）` : ''}`,
+      `用户：${esc(ev.merchant_name || '—')}${ev.merchant_username ? `（@${esc(ev.merchant_username)}）` : ''}`,
       `活动码：${esc(code)}`,
       `主题：${esc(THEME_LABELS[theme] || theme)}`,
       `参与方式：${esc(JOIN_MODE_LABELS[ev.join_mode] || ev.join_mode || '—')}`,
@@ -1161,7 +1182,7 @@
           <h2>${esc(ev.title || '未命名活动')}</h2>
           <p>${esc(ev.subtitle || typeLabel)}</p>
         </div>
-        <div class="evd-head-tags">${statusBadgeHtml(ev.status)}<span class="badge badge-theme" data-theme="${theme}">${esc(typeLabel)}</span></div>
+        <div class="evd-head-tags">${statusBadgeHtml(ev)}<span class="badge badge-theme" data-theme="${theme}">${esc(typeLabel)}</span></div>
       </div>
       <div class="evd-tags">${chips}</div>
       <div class="evd-stats">${stats}</div>
@@ -1344,7 +1365,7 @@
 
     view.innerHTML = `
       <div class="page-head">
-        <div><h2>中奖与收货</h2><p>查看全部活动的中奖结果，跟进领取方式、收货地址与奖品发放。</p></div>
+        <div><p>查看全部活动的中奖结果，跟进领取方式、收货地址与奖品发放。</p></div>
         <div class="page-head-actions">
           <button class="btn btn-ghost" type="button" id="btn-winners-refresh">${U.icon('refresh', 14)}刷新</button>
           <button class="btn btn-primary" type="button" id="btn-winners-export">${U.icon('download', 14)}导出 CSV</button>
@@ -1478,7 +1499,7 @@
         return;
       }
       listWrap.innerHTML = `<div class="table-wrap"><table class="table tbl-winners">
-        <thead><tr><th>中奖人</th><th>奖品</th><th>活动 / 商户</th><th>中奖时间</th><th>领取方式</th><th>收货信息 / 领取凭证</th><th>发放状态</th><th class="col-act">操作</th></tr></thead>
+        <thead><tr><th>中奖人</th><th>奖品</th><th>活动 / 用户</th><th>中奖时间</th><th>领取方式</th><th>收货信息 / 领取凭证</th><th>发放状态</th><th class="col-act">操作</th></tr></thead>
         <tbody>${items.map(winnerRowHtml).join('')}</tbody>
       </table></div>`;
     };
@@ -1708,6 +1729,7 @@
         <p>勾选「启用内置反向代理」，在飞牛证书中选择一张由飞牛系统设置「证书管理」登记且可读的证书，设置 HTTPS 端口（默认 ${defaultPort}，不能与主服务端口 ${mainPort} 相同），保存后点击「使设置生效」。</p>
         <ul class="docs-list">
           <li>启用后公网访问地址自动使用证书域名与 HTTPS 端口生成；端口为 443 时省略端口号，通配证书 <span class="mono">*.example.com</span> 使用裸域名。</li>
+          <li>要从外网访问，还得在路由器把公网端口映射到 NAS 的 HTTPS 端口（默认 ${defaultPort}），并在飞牛防火墙放行该端口；本页的保存和「使设置生效」不会自动改路由器设置。</li>
           <li>应用每 30 秒检查一次证书文件，续期或替换后自动热重载，无需重启。</li>
           <li>通过内置 HTTPS 入口访问时，响应会附带 <span class="mono">X-Debug-Host</span> 响应头（值为实际请求的 Host），可用来确认流量是否经过内置入口。</li>
           <li>证书读取自飞牛证书登记文件 <span class="mono">${esc(certIndex)}</span> 与证书目录 <span class="mono">${esc(sslDir)}</span>。若提示无权读取私钥，请确认安装包的 config/privilege 包含 join-groups 的 www-data，重新安装或重启应用后生效。</li>
@@ -1756,6 +1778,14 @@
     const usable = certs.filter((c) => c && c.readable && !c.expired);
     const defaultPort = Number(network.proxyDefaultPort || S.meta.proxy_port_default) || 16688;
     const mainPort = Number(network.port || S.meta.http_port) || 16689;
+    // 内网访问使用 NAS 的局域网 IPv4 地址与该应用端口；取不到时不回退 127.0.0.1 / localhost
+    const loopbackHost = (h) => /^(localhost|127(?:\.\d+){3}|::1|\[::1\])$/i.test(String(h || '').trim());
+    const lanIps = Array.isArray(S.meta.lan_ips) ? S.meta.lan_ips : [];
+    const lanRaw = String(S.meta.lan_ip || '').trim() || String(lanIps.find((ip) => ip && !loopbackHost(ip)) || '').trim();
+    const pageHost = String(location.hostname || '');
+    const lanHostRaw = lanRaw || (loopbackHost(pageHost) ? '' : pageHost);
+    const lanHost = lanHostRaw.includes(':') && !lanHostRaw.startsWith('[') ? `[${lanHostRaw}]` : lanHostRaw;
+    const lanBase = lanHostRaw ? `http://${lanHost}:${mainPort}/` : '';
     const savedDomain = String(settings.proxyCertDomain || '').trim();
     const fallback = usable.find((c) => c.used) || usable[0] || null;
     const draft = {
@@ -1817,7 +1847,7 @@
 
     view.innerHTML = `
       <div class="page-head">
-        <div><h2>反向代理</h2><p>使用飞牛系统证书提供 HTTPS 入口，客户端可直接连接，无需额外的 Lucky / Nginx。</p></div>
+        <div><p>使用飞牛系统证书提供 HTTPS 入口，客户端可直接连接，无需额外的 Lucky / Nginx。</p></div>
         <div class="page-head-actions">
           <button class="btn btn-ghost" type="button" id="btn-proxy-help">${U.icon('book', 14)}查看配置教程</button>
           <button class="btn btn-primary" type="button" id="btn-save-proxy-head">${U.icon('check', 14)}保存设置</button>
@@ -1846,6 +1876,7 @@
                 <div class="hint" id="proxy-port-hint">默认使用 ${defaultPort}；不能与主服务 HTTP 端口 ${mainPort} 相同，也不能与其他程序占用端口冲突。</div>
               </div>
             </div>
+            <div class="callout warn" id="proxy-port-map-tip"><b>公网访问前先做端口映射：</b>在路由器把公网端口映射到 NAS 的 HTTPS 端口 <span class="mono" id="proxy-map-port">${esc(String(draft.port))}</span>，并在飞牛防火墙放行该端口。本页只管应用内监听，不会自动打通路由器；没有公网 IP 时请改用内网穿透或外部反向代理。</div>
             <div class="field">
               <span class="label">HTTPS 访问地址</span>
               <div class="auto-address">
@@ -1853,6 +1884,14 @@
                 <span class="badge ${draft.enabled ? 'badge-info' : 'badge-muted'}" id="proxy-takeover-badge">${draft.enabled ? '已自动接管公网地址' : '启用后生效'}</span>
               </div>
               <div class="hint">选择飞牛证书后，使用证书域名与生效端口自动生成公网访问地址；端口为 443 时省略端口号。</div>
+            </div>
+            <div class="field">
+              <span class="label">打开入口</span>
+              <div class="set-actions">
+                <button class="btn btn-ghost" type="button" id="btn-open-lan"${lanBase ? '' : ' disabled'} title="${lanBase ? esc('打开内网访问地址 ' + lanBase) : '未获取到 NAS 的局域网 IPv4 地址，请改用 NAS 的局域网 IP 访问'}">内网访问</button>
+                <button class="btn btn-primary" type="button" id="btn-open-proxy-public">反向代理后的公网访问</button>
+              </div>
+              <div class="hint">${lanBase ? `内网访问走主服务 HTTP 端口 ${mainPort}（<span class="mono">${esc(lanBase)}</span>）` : `未获取到 NAS 的局域网 IPv4 地址，请改用 NAS 的局域网 IP 访问主服务 HTTP 端口 ${mainPort}`}；公网访问需先保存并点击「使设置生效」，再按上方提示完成路由器端口映射，从外网才能打开。</div>
             </div>
             <div class="callout" id="proxy-restart-tip">保存设置后点击「使设置生效」，内置反向代理会立即按新配置监听或停止，无需重启应用；证书续期后每 30 秒自动检测并热重载。</div>
           </div>
@@ -1933,6 +1972,9 @@
     const certPanel = qs('[data-proxy-panel="cert"]', view);
     const eventsPanel = qs('[data-proxy-panel="events"]', view);
     const externalPanel = qs('[data-proxy-panel="external"]', view);
+    const mapPortEl = qs('#proxy-map-port', view);
+    const btnOpenLan = qs('#btn-open-lan', view);
+    const btnOpenPublic = qs('#btn-open-proxy-public', view);
 
     const updateProxyPreview = () => {
       const enabled = !!(enabledInput && enabledInput.checked);
@@ -1956,6 +1998,12 @@
       if (takeoverBadge) {
         takeoverBadge.textContent = enabled ? '已自动接管公网地址' : '启用后生效';
         takeoverBadge.className = 'badge ' + (enabled ? 'badge-info' : 'badge-muted');
+      }
+      if (mapPortEl) mapPortEl.textContent = validPort ? String(port) : String(draft.port);
+      if (btnOpenPublic) {
+        const ready = (enabled && !!domain && validPort) || !!String(settings.publicEndpoint || '').trim();
+        btnOpenPublic.disabled = !ready;
+        btnOpenPublic.title = ready ? '打开反向代理后的公网访问地址' : '启用内置反向代理并选择证书，或填写外部反向代理的公网地址后可用';
       }
       if (certPanel) certPanel.hidden = !enabled;
       if (eventsPanel) eventsPanel.hidden = !enabled;
@@ -2110,6 +2158,21 @@
       });
     }
 
+    if (btnOpenLan) btnOpenLan.addEventListener('click', () => {
+      if (!lanBase) { toast('未获取到 NAS 的局域网地址，请改用 NAS 的局域网 IP 访问', 'err'); return; }
+      window.open(lanBase, '_blank', 'noopener');
+    });
+    if (btnOpenPublic) {
+      btnOpenPublic.addEventListener('click', () => {
+        const p = Number(S.proxy && S.proxy.port);
+        const enabled = !!(enabledInput && enabledInput.checked);
+        const url = (enabled ? proxyAddress(S.proxy ? S.proxy.certDomain : '', p) : '')
+          || String(settings.publicEndpoint || '').trim().replace(/\/+$/, '');
+        if (!url) { toast('请先启用内置反向代理并选择证书，或填写公网地址', 'err'); return; }
+        window.open(url + '/', '_blank', 'noopener');
+      });
+    }
+
     const helpButtons = [qs('#btn-proxy-help', view), qs('#btn-proxy-help-external', view)].filter(Boolean);
     helpButtons.forEach((b) => b.addEventListener('click', () => proxyHelpModal(defaultPort, mainPort)));
   }
@@ -2127,7 +2190,7 @@
     const smsCfg = conf.sms || {};
     const secretConfigured = !!smsCfg.accessKeySecret;
     const smsDebug = !!st.sms_debug;
-    const smsReady = !!st.sms_ready;
+    const smsReady = !!(conf.sms && conf.sms.enabled && conf.sms.accessKeyId && conf.sms.accessKeySecret && conf.sms.signName && conf.sms.templateCode);
 
     let smsBadge;
     let smsNotice;
@@ -2144,7 +2207,7 @@
 
     view.innerHTML = `
       <div class="page-head">
-        <div><h2>系统设置</h2><p>管理品牌与前台地址、阿里云短信，以及查看系统运行信息；反向代理与 HTTPS 请前往「反向代理」。</p></div>
+        <div><p>管理品牌与前台地址、阿里云短信，以及查看系统运行信息；反向代理与 HTTPS 请前往「反向代理」。</p></div>
         <div class="page-head-actions">
           <button class="btn btn-ghost" type="button" id="btn-settings-refresh">${U.icon('refresh', 14)}刷新</button>
         </div>
@@ -2170,6 +2233,42 @@
           </div>
           <div class="form-error" id="base-error" hidden></div>
           <div class="set-actions"><button class="btn btn-primary" type="button" id="btn-save-base">保存基础设置</button></div>
+        </section>
+
+        <section class="card set-card" id="register-card">
+          <div class="card-head">
+            <div><div class="card-title">活动后台注册</div><div class="card-sub">控制用户能否在活动后台自助注册账号；默认关闭，避免被恶意批量注册。</div></div>
+            <span class="badge ${smsReady ? 'badge-ok' : 'badge-info'}">${smsReady ? '短信验证' : '邀请码验证'}</span>
+          </div>
+          <div class="field">
+            <label class="switch">
+              <input type="checkbox" id="reg-enabled"${conf.allow_register ? ' checked' : ''}>
+              <span class="switch-track"></span>
+              <span class="switch-text">允许活动后台自助注册</span>
+            </label>
+            <div class="hint">开启后 /m 登录页显示「注册账号」入口；关闭后注册页面与接口均不可用。</div>
+          </div>
+          <div class="notice ${smsReady ? 'notice-info' : 'notice-warn'}">${smsReady
+            ? '当前已配置阿里云短信服务，注册需使用手机号 + 短信验证码验证，并受同手机号与同 IP 限流保护。'
+            : '当前未配置阿里云短信服务，注册需填写管理员设置的邀请码；请定期更换邀请码，开启注册后请妥善保管，不要公开给无关人员。'}</div>
+          <div class="form-grid">
+            <div class="field">
+              <label class="label" for="reg-invite">注册邀请码${smsReady ? '（未配置短信时生效）' : '<span class="req">*</span>'}</label>
+              <input class="input mono" id="reg-invite" maxlength="32" value="${esc(conf.register_invite_code || '')}" placeholder="4-32 位字母、数字、下划线或连字符" autocomplete="off" spellcheck="false"${smsReady ? ' disabled' : ''}>
+              <div class="hint">${smsReady
+                ? '已启用短信验证，无需填写邀请码；若停用短信服务，将自动改为邀请码验证。'
+                : '未配置短信 API 时的唯一注册凭证，管理员可随时修改或清空以立即作废旧邀请码。'}</div>
+            </div>
+            <div class="field">
+              <span class="label">邀请码操作</span>
+              <div class="set-actions">
+                <button class="btn btn-soft" type="button" id="btn-reg-gen"${smsReady ? ' disabled' : ''}>${U.icon('refresh', 13)}生成新邀请码</button>
+                <button class="btn btn-ghost" type="button" id="btn-reg-clear"${smsReady ? ' disabled' : ''}>清空邀请码</button>
+              </div>
+            </div>
+          </div>
+          <div class="form-error" id="reg-error" hidden></div>
+          <div class="set-actions"><button class="btn btn-primary" type="button" id="btn-save-register">保存注册设置</button></div>
         </section>
 
         <section class="card set-card" id="sms-card">
@@ -2275,6 +2374,51 @@
         setBusy(btnSaveBase, false);
         if (err && (err.status === 401 || err.status === 403)) return;
         failBase((err && err.message) || '保存失败，请稍后重试', null);
+      }
+    });
+
+    // ---- 活动后台自助注册 ----
+    const regErr = qs('#reg-error', view);
+    const regEnabled = qs('#reg-enabled', view);
+    const regInvite = qs('#reg-invite', view);
+    const failReg = (msg, node) => {
+      regErr.textContent = msg;
+      regErr.hidden = false;
+      if (node) { node.classList.add('is-invalid'); try { node.focus(); } catch (_) {} }
+    };
+    regInvite.addEventListener('input', () => { regInvite.classList.remove('is-invalid'); regErr.hidden = true; });
+    const genInvite = () => {
+      const bytes = new Uint8Array(12);
+      crypto.getRandomValues(bytes);
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      regInvite.value = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+      regInvite.classList.remove('is-invalid');
+      regErr.hidden = true;
+    };
+    if (qs('#btn-reg-gen', view)) qs('#btn-reg-gen', view).addEventListener('click', genInvite);
+    if (qs('#btn-reg-clear', view)) qs('#btn-reg-clear', view).addEventListener('click', () => {
+      regInvite.value = '';
+      regInvite.classList.remove('is-invalid');
+      regErr.hidden = true;
+    });
+    qs('#btn-save-register', view).addEventListener('click', async () => {
+      if (seq !== S.seq) return;
+      regErr.hidden = true;
+      regInvite.classList.remove('is-invalid');
+      const code = regInvite.value.trim();
+      const enabled = regEnabled.checked;
+      if (!smsReady && enabled && !code) return failReg('开启自助注册前请填写或生成注册邀请码', regInvite);
+      if (code && !/^[A-Za-z0-9_-]{4,32}$/.test(code)) return failReg('注册邀请码需为 4-32 位字母、数字、下划线或连字符', regInvite);
+      const btn = qs('#btn-save-register', view);
+      setBusy(btn, true, '保存中…');
+      try {
+        await api('PUT', '/api/admin/settings', { allow_register: enabled, register_invite_code: code });
+        toast('注册设置已保存', 'ok');
+        rerenderKeepScroll();
+      } catch (err) {
+        setBusy(btn, false);
+        if (err && (err.status === 401 || err.status === 403)) return;
+        failReg((err && err.message) || '保存失败，请稍后重试', null);
       }
     });
 
@@ -2418,7 +2562,7 @@
             <h3>欢迎使用「抽奖活动」</h3>
             <p>当前是 <b>第一版</b>，感谢你的试用与吐槽</p>
           </div>
-          <span class="badge badge-theme">v${esc((S.meta && S.meta.version) || '1.0.0')}</span>
+          <span class="badge badge-theme">v${esc((S.meta && S.meta.version) || '1.0.1')}</span>
         </div>
         <div class="welcome-list">
           <div class="welcome-item">
@@ -2472,7 +2616,7 @@
     const mainPort = Number(m.http_port) || 16689;
     const defaultPort = Number(m.proxy_port_default) || 16688;
     const gatewayPrefix = P;
-    const version = m.version || '1.0.0';
+    const version = m.version || '1.0.1';
     const nginxConf = [
       'server {',
       '    listen 443 ssl;',
@@ -2496,7 +2640,7 @@
 
     view.innerHTML = `
       <div class="page-head">
-        <div><h2>使用说明</h2><p>这个项目是做什么的、怎么快速上手，以及如何配置内置反向代理或 Lucky / Nginx 等外部反向代理。</p></div>
+        <div><p>这个项目是做什么的、怎么快速上手，以及如何配置内置反向代理或 Lucky / Nginx 等外部反向代理。</p></div>
         <div class="page-head-actions">
           <a class="btn btn-ghost" href="#/https">${U.icon('link', 14)}反向代理设置</a>
           <a class="btn btn-soft" href="#/feedback">${U.icon('send', 14)}反馈建议</a>
@@ -2509,7 +2653,7 @@
             <span class="badge badge-info">先看这里</span>
           </div>
           <div class="card-body">
-            <p class="docs-lead">在 NAS 上自建一套抽奖活动系统：商户创建活动、配置奖品与参与名单，参与者用手机打开链接即可抽奖，中奖结果可统一登记物流或线下发放，还能用大屏实时展示。全程数据留在自己的飞牛 NAS，不依赖第三方平台。</p>
+            <p class="docs-lead">在 NAS 上自建一套抽奖活动系统：用户创建活动、配置奖品与参与名单，参与者用手机打开链接即可抽奖，中奖结果可统一登记物流或线下发放，还能用大屏实时展示。全程数据留在自己的飞牛 NAS，不依赖第三方平台。</p>
             <div class="kv-grid">
               <div class="kv-item"><div class="kv-label">四种玩法</div><div class="kv-value">大转盘、刮刮奖、摇一摇、倒计时开奖</div></div>
               <div class="kv-item"><div class="kv-label">参与方式</div><div class="kv-value">游客自助、预录名单、名单与游客兼容</div></div>
@@ -2518,8 +2662,8 @@
             </div>
             <h4 class="guide-sub">两套后台，各自管什么</h4>
             <ul class="docs-list">
-              <li><b>总后台</b>（当前页面）：由飞牛 fnOS 管理员通过统一网关进入，管理商户、查看全部活动与中奖收货、配置域名与 HTTPS、短信与系统信息。</li>
-              <li><b>商户后台</b>（<span class="mono">/m/</span>）：商户用账号登录，管理自己的活动、奖品、预录名单、参与结果与分享链接。</li>
+              <li><b>总后台</b>（当前页面）：由飞牛 fnOS 管理员通过统一网关进入，管理用户、查看全部活动与中奖收货、配置域名与 HTTPS、短信与系统信息。</li>
+              <li><b>活动后台</b>（<span class="mono">/m/</span>）：负责人用账号登录，管理自己的活动、奖品、预录名单、参与结果与分享链接。</li>
               <li><b>参与页与大屏</b>：参与者打开 <span class="mono">/j/活动码</span> 抽奖，大屏 <span class="mono">/screen/活动码?key=...</span> 公开展示。</li>
             </ul>
             <div class="callout warn"><b>总后台不要暴露到公网。</b>总后台只接受飞牛统一网关的管理员身份，地址 <span class="mono">${esc(gatewayPrefix)}/admin/</span> 仅能从飞牛桌面进入，切勿在 Lucky / Nginx 中转发这个路径。</div>
@@ -2534,8 +2678,8 @@
           <div class="card-body">
             <ol class="docs-steps">
               <li><b>确认应用在运行。</b>在飞牛应用中心启动「抽奖活动」，然后从飞牛桌面打开本总后台。</li>
-              <li><b>新增商户。</b>左侧「商户管理」「新增商户」，填写账号与密码，这就是商户后台的登录账号。</li>
-              <li><b>用商户身份创建活动。</b>打开 <span class="mono">/m/</span> 登录商户后台，新建活动，选玩法、参与方式、时间，再添加奖品与库存。</li>
+              <li><b>新增用户。</b>左侧「用户管理」「新增用户」，填写账号与密码，这就是活动后台的登录账号。</li>
+              <li><b>用负责人身份创建活动。</b>打开 <span class="mono">/m/</span> 登录活动后台，新建活动，选玩法、参与方式、时间，再添加奖品与库存。</li>
               <li><b>分享参与链接。</b>在活动详情复制参与链接或二维码发给参与者，需要现场展示时打开活动大屏。</li>
               <li><b>登记中奖发放。</b>回到总后台「中奖与收货」，按快递或线下方式登记发货与核销，并导出汇总 CSV。</li>
               <li><b>需要外网访问时</b>，再看下面「选哪种公网方案」，内置反向代理最省事。</li>
@@ -2558,9 +2702,9 @@
               </tbody>
             </table></div>
             <ul class="docs-list" style="margin-top:12px">
-              <li>能登录路由器做端口映射 → 用 <b>内置反向代理</b>，证书由飞牛自动读取并续期，最省事。</li>
-              <li>家里已有一台跑 Lucky / Nginx / 宝塔 / 1Panel 的设备 → 用 <b>外部反向代理</b>，把主服务端口接进去。</li>
-              <li>只在局域网玩 → 直接访问 <span class="mono">http://NAS地址:${mainPort}/</span>，无需证书。</li>
+              <li>能登录路由器做端口映射，用 <b>内置反向代理</b>，证书由飞牛自动读取并续期，最省事。</li>
+              <li>家里已有一台跑 Lucky / Nginx / 宝塔 / 1Panel 的设备，用 <b>外部反向代理</b>，把主服务端口接进去。</li>
+              <li>只在局域网玩，直接访问 <span class="mono">http://NAS地址:${mainPort}/</span>，无需证书。</li>
             </ul>
           </div>
         </section>
@@ -2642,7 +2786,7 @@
     const m = S.meta || {};
     const gatewayPrefix = P;
     const info = [
-      `应用版本：v${m.version || '1.0.0'}（第一版）`,
+      `应用版本：v${m.version || '1.0.1'}（当前版本）`,
       `运行模式：${m.is_fnos ? '飞牛 fnOS' : '独立运行 / 开发环境'}`,
       `主服务端口：${m.http_port || '—'}`,
       `网关前缀：${gatewayPrefix}`,
@@ -2652,7 +2796,7 @@
 
     view.innerHTML = `
       <div class="page-head">
-        <div><h2>反馈建议</h2><p>这是第一版，发现 bug 或有新功能想法都欢迎告诉我，豪子会在第一时间修复 bug。</p></div>
+        <div><p>这是第一版，发现 bug 或有新功能想法都欢迎告诉我，豪子会在第一时间修复 bug。</p></div>
         <div class="page-head-actions">
           <a class="btn btn-ghost" href="#/guide">${U.icon('book', 14)}使用说明</a>
         </div>
@@ -2664,7 +2808,7 @@
             <span class="badge badge-brand">豪子</span>
           </div>
           <div class="card-body">
-            <p class="docs-lead">添加豪子微信后，会拉你进「抽奖活动」粉丝群。<b>当前群成员为 0 哈哈哈</b>，欢迎来当第一个，一起把应用打磨好。</p>
+            <p class="docs-lead">添加豪子微信后，会拉你进「豪子」粉丝群。<b>当前群成员为 0 哈哈哈</b>，欢迎来当第一个，一起把应用打磨好。</p>
             <div class="feedback-wx">
               <div class="feedback-wx-meta">
                 <span class="feedback-wx-label">微信号（VX）</span>
@@ -2694,7 +2838,10 @@
               <li><b>运行环境：</b>飞牛 fnOS 版本、是否启用内置反向代理或用的 Lucky / Nginx、手机或电脑浏览器。</li>
               <li><b>新功能建议：</b>想解决什么问题、希望怎么用，描述场景比描述实现更有帮助。</li>
             </ul>
-            <div class="callout warn" style="margin-top:12px"><b>请勿发送敏感信息。</b>反馈时不要粘贴商户密码、短信 AccessKey / SecretKey、访问令牌或公网地址；需要排查时可复制下方环境信息，确认不含隐私内容后再发送。</div>
+            <div class="callout warn feedback-warn" style="margin-top:12px">
+              <div class="feedback-warn-title">${U.icon('shield', 14)}<b>请勿发送敏感信息</b></div>
+              <p>反馈时不要粘贴用户密码、短信 AccessKey / SecretKey、访问令牌或公网地址；需要排查时可复制下方环境信息，确认不含隐私内容后再发送。</p>
+            </div>
           </div>
         </section>
 
@@ -2717,7 +2864,17 @@
   }
 
   // ---------- 初始化 ----------
-  // 弹窗毛玻璃层需排除导航 tab 栏：桌面为左侧 224px 侧栏，窄屏为顶部横向导航。
+  // 窄屏导航为左侧抽屉；弹窗毛玻璃层只在桌面排除左侧 224px 侧栏
+  function setNavOpen(open) {
+    const app = qs('#app-view');
+    if (!app) return;
+    const on = !!open;
+    app.classList.toggle('nav-open', on);
+    const toggle = qs('#btn-nav-toggle');
+    if (toggle) toggle.setAttribute('aria-expanded', on ? 'true' : 'false');
+    document.body.classList.toggle('nav-lock', on);
+  }
+
   function syncFrostInset() {
     const side = qs('.ad-side');
     if (!side || !qs('#app-view') || qs('#app-view').hidden) return;
@@ -2725,7 +2882,7 @@
     const wide = window.innerWidth > 980;
     const inset = wide
       ? `0px 0px 0px ${Math.round(r.width)}px`
-      : `${Math.round(r.height)}px 0px 0px 0px`;
+      : '0px 0px 0px 0px';
     document.body.style.setProperty('--ad-frost-inset', inset);
   }
 
@@ -2733,7 +2890,28 @@
     qs('#gate-reload').addEventListener('click', () => { try { location.reload(); } catch (_) {} });
     qs('#btn-refresh').addEventListener('click', () => { if (S.me) render(); });
     window.addEventListener('hashchange', () => { if (S.me) render(); });
-    window.addEventListener('resize', syncFrostInset);
+    const navToggle = qs('#btn-nav-toggle');
+    const navClose = qs('#btn-nav-close');
+    const navScrim = qs('#ad-nav-scrim');
+    if (navToggle) navToggle.addEventListener('click', () => {
+      const app = qs('#app-view');
+      setNavOpen(!(app && app.classList.contains('nav-open')));
+    });
+    if (navClose) navClose.addEventListener('click', () => setNavOpen(false));
+    if (navScrim) navScrim.addEventListener('click', () => setNavOpen(false));
+    qsa('.ad-nav a').forEach((a) => a.addEventListener('click', () => setNavOpen(false)));
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const app = qs('#app-view');
+      if (app && app.classList.contains('nav-open')) {
+        e.preventDefault();
+        setNavOpen(false);
+      }
+    });
+    window.addEventListener('resize', () => {
+      if (window.innerWidth > 980) setNavOpen(false);
+      syncFrostInset();
+    });
     syncFrostInset();
     boot();
   }

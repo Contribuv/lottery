@@ -4,8 +4,8 @@
 #   start / stop / restart / status / uninstall / upgrade
 #
 # 权限模型：
-#   - config/privilege 配置 run-as=root，本脚本以 root 运行
-#   - 通过 runuser 降权为应用用户（huodong_user，属于 www-data 组）运行 Node
+#   - config/privilege 配置 run-as=package，由飞牛以应用用户 huodong_user（属 www-data 组）运行
+#   - 本脚本在应用用户身份下直接运行 Node；若以 root 手动调用会降权到应用用户
 #   - 应用直接读取飞牛系统证书登记与私钥（join-groups 含 www-data）
 #   - 网关 Socket 属组设为 www-data、权限 0660，供飞牛统一网关连接
 # ============================================================
@@ -404,22 +404,26 @@ start() {
         log "  已迁移旧数据库: ${VAR_DIR}/huodong.db 到 ${DB_PATH}"
     fi
 
-    # 4) 统一网关 Socket 与目录
+    # 4) 统一网关 Socket 与目录（应用用户运行时仅能操作已授权目录，失败不阻断启动）
     local gateway_sock
     gateway_sock="$(resolve_gateway_socket)"
     if [ -n "${TRIM_APPDEST:-}" ] && [ ! -e /var/apps/com.haozi.lottery ]; then
-        mkdir -p /var/apps 2>/dev/null || true
-        ln -sfn "$TRIM_APPDEST" /var/apps/com.haozi.lottery 2>/dev/null && \
-            log "  已创建符号链接: /var/apps/com.haozi.lottery 指向 ${TRIM_APPDEST}" || true
+        if mkdir -p /var/apps 2>/dev/null; then
+            ln -sfn "$TRIM_APPDEST" /var/apps/com.haozi.lottery 2>/dev/null && \
+                log "  已创建符号链接: /var/apps/com.haozi.lottery 指向 ${TRIM_APPDEST}" || true
+        fi
     fi
     if [ -n "$gateway_sock" ]; then
         local sock_dir
         sock_dir="$(dirname "$gateway_sock")"
-        mkdir -p "$sock_dir" 2>/dev/null || true
-        chgrp "$SOCK_GROUP" "$sock_dir" 2>/dev/null || true
-        chmod 775 "$sock_dir" 2>/dev/null || true
-        rm -f "$gateway_sock" 2>/dev/null || true
-        log "  统一网关: ${GATEWAY_PREFIX} 转发到 ${gateway_sock}"
+        if mkdir -p "$sock_dir" 2>/dev/null; then
+            chgrp "$SOCK_GROUP" "$sock_dir" 2>/dev/null || true
+            chmod 775 "$sock_dir" 2>/dev/null || true
+            rm -f "$gateway_sock" 2>/dev/null || true
+            log "  统一网关: ${GATEWAY_PREFIX} 转发到 ${gateway_sock}"
+        else
+            log "  WARN: 无可写的网关 Socket 目录，跳过统一网关"
+        fi
     else
         log "  WARN: 无可写的网关 Socket 目录，跳过统一网关"
     fi

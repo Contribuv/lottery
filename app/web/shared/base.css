@@ -32,7 +32,7 @@
   --control-line: #c5cdd9;
   --control-line-hover: #98a2b3;
 
-  /* ---------- 主题自适应侧栏（总后台 / 商户后台，浅色与顶栏同为白色表面） ---------- */
+  /* ---------- 主题自适应侧栏（总后台 / 活动后台，浅色与顶栏同为白色表面） ---------- */
   --side-bg: #ffffff;
   --side-ink: #344054;
   --side-strong: #101828;
@@ -506,14 +506,14 @@ html[data-mode="dark"] .select {
 .input::placeholder, .textarea::placeholder { color: var(--placeholder); opacity: 1; }
 .input:hover, .select:hover, .textarea:hover {
   border-color: var(--field-line-hover);
-  background: var(--card);
+  background-color: var(--card);
 }
 .input:active, .select:active, .textarea:active { border-color: var(--ink-2); }
 .input:focus, .select:focus, .textarea:focus {
   outline: none;
   border-color: var(--focus-ring);
   box-shadow: 0 0 0 3px var(--focus-halo), inset 0 1px 2px rgba(16, 24, 40, 0.03);
-  background: var(--card);
+  background-color: var(--card);
 }
 .input:focus-visible, .select:focus-visible, .textarea:focus-visible { outline: none; }
 .input.is-invalid, .textarea.is-invalid, .select.is-invalid {
@@ -529,6 +529,162 @@ html[data-mode="dark"] .select {
   opacity: 1;
 }
 .input[disabled]:hover, .select[disabled]:hover, .textarea[disabled]:hover { border-color: var(--line-2); }
+
+/* ---------- 自定义下拉（不使用原生 select 弹层） ---------- */
+select.cs-native { display: none !important; }
+.cs {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: left;
+  user-select: none;
+  cursor: pointer;
+}
+.cs.select {
+  background-image: none !important;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.cs-value {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+}
+.cs-arrow {
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  color: #475467;
+  pointer-events: none;
+  transition: transform 0.16s ease, color 0.16s ease;
+}
+html[data-mode="dark"] .cs-arrow { color: #98a2b3; }
+.cs.dt-sel .cs-arrow { right: 6px; }
+.cs[aria-expanded="true"] .cs-arrow { transform: translateY(-50%) rotate(180deg); }
+.cs[aria-expanded="true"] { border-color: var(--focus-ring); box-shadow: 0 0 0 3px var(--focus-halo); }
+.cs.is-disabled,
+.cs.is-disabled:hover,
+.cs.is-disabled:focus {
+  background: var(--soft-bg);
+  border-color: var(--line-2);
+  color: var(--muted);
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.cs.is-disabled .cs-arrow { opacity: 0.55; }
+
+.cs-menu {
+  position: fixed;
+  z-index: 700;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: max-content;
+  min-width: 0;
+  max-width: calc(100vw - 16px);
+  margin: 0;
+  padding: 4px;
+  box-sizing: border-box;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg, 0 12px 28px rgba(16, 24, 40, 0.18));
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.cs-option {
+  display: block;
+  flex: 0 0 auto;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.45;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.cs-option:hover:not([disabled]),
+.cs-option.is-active { background: var(--soft-bg); }
+.cs-option[aria-selected="true"] {
+  background: var(--brand-soft);
+  color: var(--brand-deep);
+  font-weight: 600;
+}
+.cs-option[disabled] { color: var(--muted); opacity: 0.5; cursor: not-allowed; }
+.cs-empty { padding: 8px 9px; color: var(--muted); font-size: 12.5px; }
+
+/* ---------- 自定义日期时间选择（只读输入 + 限定年份的日历面板） ---------- */
+.dt-field { position: relative; width: 100%; }
+.dt-input { padding-right: 34px; cursor: pointer; }
+.dt-input[disabled] { cursor: not-allowed; }
+.dt-cal {
+  position: absolute; right: 11px; top: 19px; transform: translateY(-50%);
+  display: inline-flex; color: var(--muted); pointer-events: none;
+}
+.dt-panel {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 60;
+  width: 282px; max-width: calc(100vw - 32px); padding: 10px;
+  background: var(--card); border: 1px solid var(--line-2); border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(16, 24, 40, 0.18); color: var(--ink); font-size: 13px;
+}
+.dt-panel.is-above { top: auto; bottom: calc(100% + 6px); }
+.dt-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+.dt-selects { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.dt-sel { width: auto; min-height: 30px; padding: 4px 22px 4px 7px; font-size: 12.5px; background-position: right 6px center; }
+.dt-nav, .dt-now {
+  border: 1px solid var(--control-line); background: var(--card); color: var(--ink-2);
+  border-radius: var(--radius-sm); min-height: 28px; padding: 3px 8px; font-size: 12px; cursor: pointer;
+}
+.dt-nav:hover:not([disabled]), .dt-now:hover { background: var(--card-2); border-color: var(--control-line-hover); color: var(--ink); }
+.dt-nav[disabled] { opacity: 0.45; cursor: not-allowed; }
+.dt-week, .dt-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.dt-week { margin-bottom: 4px; color: var(--muted); font-size: 11.5px; text-align: center; }
+.dt-week span { padding: 3px 0; }
+.dt-day {
+  display: inline-flex; align-items: center; justify-content: center; height: 30px; padding: 0;
+  border: 1px solid transparent; border-radius: 5px; background: transparent;
+  color: var(--ink-2); font-size: 12.5px; cursor: pointer;
+}
+.dt-day:hover:not([disabled]):not(.is-blank) { background: var(--soft-bg); border-color: var(--line-2); }
+.dt-day.is-blank { cursor: default; }
+.dt-day.is-today { border-color: var(--line-strong); }
+.dt-day.is-picked, .dt-day.is-picked:hover { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+.dt-day[disabled] { color: var(--ink-3); opacity: 0.35; cursor: not-allowed; }
+.dt-time { display: flex; align-items: center; gap: 5px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.dt-time-label { color: var(--muted); font-size: 12px; margin-right: 2px; }
+.dt-time .dt-sel { min-width: 54px; }
+.dt-now { margin-left: auto; }
+.dt-foot { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.dt-range { flex: 1 1 auto; color: var(--muted); font-size: 11.5px; }
 
 /* 原生勾选 / 单选 / 文件控件，统一品牌强调色与可见边线 */
 input[type="checkbox"], input[type="radio"] {
@@ -694,6 +850,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .table-tools .input-search { min-width: 190px; flex: 0 1 240px; }
 
 /* ---------- 弹窗 ---------- */
+body.nav-lock { overflow: hidden; }
 .modal-mask {
   position: fixed; inset: 0; z-index: 200;
   display: flex; align-items: center; justify-content: center;
@@ -919,6 +1076,10 @@ html[data-mode="dark"] .theme-swatch-dot { border-color: rgba(255, 255, 255, 0.2
   .toast { font-size: 14px; padding: 10px 14px; }
 }
 
+@media (max-width: 720px) {
+  .cs-menu { font-size: 15px; }
+  .cs-option { padding: 9px 10px; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

@@ -216,10 +216,18 @@ function clientIp(req) {
   return String(ra).replace(/^::ffff:/, '').slice(0, 64);
 }
 
+// 活动时间允许范围：2000-01-01 ~ 当前年份后 10 年的年末
+// 浏览器 datetime-local 可选择到 275760 年，前端 min/max 与表单校验都不能替代服务端校验
 function parseDateInput(v, fieldName) {
   if (v === undefined || v === null || v === '') return null;
   const d = new Date(v);
   if (Number.isNaN(d.getTime())) throw new HttpError(400, `${fieldName || '时间'}格式不正确`);
+  const t = d.getTime();
+  const min = Date.UTC(2000, 0, 1) - 86400000; // 允许 UTC-14 时区的 2000-01-01 00:00
+  const max = Date.UTC(new Date().getUTCFullYear() + 10, 11, 31, 23, 59, 59) + 86400000; // 允许 UTC+14 时区的年末
+  if (t < min || t > max) {
+    throw new HttpError(400, `${fieldName || '时间'}超出可选范围（2000 年至 ${new Date().getUTCFullYear() + 10} 年）`);
+  }
   return d.toISOString();
 }
 

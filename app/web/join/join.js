@@ -63,8 +63,8 @@
   // ---------- 活动状态 ----------
   function openState(ev, now) {
     if (ev.status === 'draft') return { open: false, tone: 'wait', reason: '活动尚未开始' };
-    if (ev.status === 'ended') return { open: false, tone: 'ended', reason: '活动已结束' };
     if (ev.type === 'countdown' && ev.countdown_settled) return { open: false, tone: 'ended', reason: '活动已开奖' };
+    if (ev.status === 'ended') return { open: false, tone: 'ended', reason: '活动已结束' };
     if (ev.start_at && now < new Date(ev.start_at).getTime()) {
       return { open: false, tone: 'wait', reason: '活动将于 ' + UI.fmtDateTime(ev.start_at) + ' 开始' };
     }
@@ -95,7 +95,7 @@
     const sub = qs('#hero-sub');
     sub.textContent = ev.subtitle || '';
     sub.hidden = !ev.subtitle;
-    const statusText = ev.status === 'running' ? '进行中' : ev.status === 'ended' ? '已结束' : '未开始';
+    const statusText = ev.type === 'countdown' && ev.countdown_settled ? '已开奖' : ev.status === 'running' ? '进行中' : ev.status === 'ended' ? '已结束' : '未开始';
     const chips = [];
     chips.push('<span class="ev-chip ev-chip-status st-' + esc(ev.status) + '"><i></i>' + statusText + '</span>');
     chips.push('<span class="ev-chip">' + typeIcon(ev.type, 12) + esc(ev.type_label || UI.TYPE_LABELS[ev.type] || '') + '</span>');

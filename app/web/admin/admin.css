@@ -164,6 +164,8 @@ body.admin { background: var(--bg); }
   background: var(--card);
   border-bottom: 1px solid var(--line);
 }
+.ad-topbar-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; }
+.ad-topbar-left .ad-topbar-title { min-width: 0; flex: 1 1 auto; }
 .ad-topbar-title {
   font-size: 15px;
   font-weight: 600;
@@ -172,6 +174,10 @@ body.admin { background: var(--bg); }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.ad-nav-toggle,
+.ad-nav-close,
+.ad-nav-scrim { display: none; }
+.ad-nav-toggle .ico { display: inline-flex; align-items: center; justify-content: center; line-height: 0; }
 .ad-topbar-right { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; min-width: 0; }
 /* 顶栏右侧控件统一高度（按钮、身份标签、图标按钮），避免参差不齐 */
 .ad-topbar-right > .btn,
@@ -188,6 +194,8 @@ body.admin { background: var(--bg); }
 .ad-admin-chip {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
+  min-width: 0;
   padding: 3px 9px;
   border-radius: 5px;
   background: var(--soft-bg);
@@ -196,9 +204,17 @@ body.admin { background: var(--bg); }
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
-  max-width: 220px;
+  max-width: 240px;
+  overflow: hidden;
+}
+.ad-chip-role,
+.ad-chip-sep { flex: 0 0 auto; }
+.ad-chip-name {
+  display: block;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ad-view {
@@ -212,14 +228,13 @@ body.admin { background: var(--bg); }
 /* ---------- 页头与通用块 ---------- */
 .page-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
   margin-bottom: 18px;
 }
-.page-head h2 { font-size: 20px; font-weight: 600; line-height: 1.35; color: var(--ink); }
-.page-head p { color: var(--muted); font-size: 13px; margin-top: 4px; line-height: 1.55; }
+.page-head p { color: var(--muted); font-size: 13px; margin-top: 0; line-height: 1.55; }
 .page-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 .sub-title { font-size: 14px; font-weight: 600; margin: 4px 0 10px; display: flex; align-items: center; gap: 6px; color: var(--ink); }
@@ -708,7 +723,13 @@ a.stat-card:active { border-color: var(--line-strong); background: var(--card-2)
 .feedback-promise-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 7px; }
 .feedback-promise-list li { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 9px; font-size: 12.5px; line-height: 1.7; color: var(--ink-2); }
 .feedback-promise-list li b { padding: 1px 7px; border-radius: 4px; background: var(--brand-soft-2); color: var(--brand-deep); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.feedback-warn { display: grid; gap: 4px; }
+.feedback-warn-title { display: flex; align-items: center; gap: 6px; color: var(--ink); font-size: 12.5px; line-height: 1.5; }
+.feedback-warn-title svg { flex: 0 0 auto; color: var(--warn); }
+.feedback-warn-title b { font-weight: 600; }
+.feedback-warn p { margin: 0; font-size: 12.5px; line-height: 1.65; color: var(--ink-2); }
 .https-card > .card-body > .callout { margin-top: 14px; }
+.https-card > .card-body > .callout + .field { margin-top: 14px; }
 .https-card > .card-body > .callout + .callout { margin-top: 10px; }
 .https-desc + .callout { margin-bottom: 12px; }
 
@@ -903,42 +924,90 @@ body.admin .modal-mask > .modal { position: relative; z-index: 1; }
   .evd-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 980px) {
-  .ad-shell { flex-direction: column; }
-  /* 移动端导航独立换行占满宽度，避免被裁切或横向滚动 */
+  body.admin { --ad-frost-inset: 0px 0px 0px 0px; }
+  .ad-shell { display: block; }
+  /* 移动端改为左侧抽屉导航，顶部仅保留菜单按钮与页面标题 */
   .ad-side {
-    width: 100%;
-    flex: 0 0 auto;
-    height: auto;
-    position: static;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 8px;
-    padding: 8px 12px;
-    overflow: visible;
-    border-right: 0;
-    border-bottom: 1px solid var(--side-line);
-    z-index: auto;
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(292px, 85vw);
+    height: 100%;
+    flex: none;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 12px;
+    padding: 14px 12px calc(16px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-right: 1px solid var(--side-line);
+    border-bottom: 0;
+    border-radius: 0 16px 16px 0;
+    box-shadow: var(--shadow-lg);
+    z-index: 60;
+    transform: translateX(-102%);
+    visibility: hidden;
+    transition: transform .28s cubic-bezier(.32,.72,0,1), visibility 0s linear .28s;
   }
-  .ad-brand { padding: 4px 6px; flex: 0 0 auto; }
+  .ad-shell.nav-open .ad-side {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform .28s cubic-bezier(.32,.72,0,1), visibility 0s linear 0s;
+  }
+  .ad-nav-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    top: 10px;
+    right: 8px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--side-ink);
+    cursor: pointer;
+    transition: background-color var(--dur) ease, color var(--dur) ease;
+  }
+  .ad-nav-close:hover { background: var(--side-hover); color: var(--side-strong); }
+  .ad-nav-close:focus-visible { outline: 2px solid var(--side-focus); outline-offset: -2px; }
+  .ad-nav-close .ico { display: inline-flex; line-height: 0; }
+  .ad-nav-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    background: rgba(6, 10, 18, .52);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .26s ease;
+  }
+  .ad-shell.nav-open .ad-nav-scrim { opacity: 1; pointer-events: auto; }
+  .ad-brand { padding: 6px 40px 6px 6px; flex: 0 0 auto; }
   .ad-brand-text { flex-direction: row; align-items: center; gap: 6px; }
   .ad-brand .brand-name { font-size: 14px; }
   .ad-brand .brand-sub { display: none; }
   .ad-nav {
-    order: 3;
-    flex: 1 0 100%;
-    width: 100%;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
+    order: initial;
+    flex: none;
+    width: auto;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 2px;
     min-width: 0;
     overflow: visible;
   }
-  .ad-nav-label { display: none; }
-  .ad-nav a { padding: 8px 11px; min-height: 38px; font-size: 13.5px; flex: 0 0 auto; }
-  .ad-side-foot { display: none; }
+  .ad-nav-label { display: block; }
+  .ad-nav a { padding: 9px 11px; min-height: 42px; font-size: 14px; flex: none; }
+  .ad-side-foot { display: flex; margin-top: auto; padding: 10px 8px 2px; border-top: 1px solid var(--side-line); }
   .ad-topbar { padding: 0 16px; height: 52px; gap: 8px; }
+  .ad-topbar-left { gap: 6px; }
+  .ad-nav-toggle { display: inline-flex; width: 36px; height: 36px; min-height: 36px; padding: 0; flex: 0 0 auto; }
   .ad-topbar-right { gap: 6px; }
   .ad-topbar-right > .btn,
   .ad-topbar-right > .ad-admin-chip,
@@ -1013,18 +1082,30 @@ body.admin .modal-mask > .modal { position: relative; z-index: 1; }
   .tbl-winners th:nth-child(6), .tbl-winners td:nth-child(6) { min-width: 240px; }
 }
 @media (max-width: 520px) {
-  .ad-side { padding: 8px 10px; }
-  .ad-brand { padding: 4px 4px; }
+  .ad-side { padding: 12px 10px calc(14px + env(safe-area-inset-bottom)); }
+  .ad-brand { padding: 6px 36px 6px 4px; }
   .ad-brand .brand-name { font-size: 13px; }
-  .ad-nav a { padding: 8px 10px; min-height: 38px; font-size: 13px; }
+  .ad-nav a { padding: 8px 10px; min-height: 42px; font-size: 13px; }
+  .ad-nav-toggle { width: 34px; height: 34px; min-height: 34px; }
   .ad-topbar { padding: 0 10px; }
-  .ad-topbar-right > .ad-admin-chip { max-width: 96px; height: 34px; min-height: 34px; }
+  .ad-topbar-right > .ad-admin-chip { max-width: 96px; height: 34px; min-height: 34px; padding: 0 8px; gap: 0; }
+  .ad-admin-chip .ad-chip-role,
+  .ad-admin-chip .ad-chip-sep { display: none; }
   .ad-topbar-right > .btn,
   .ad-topbar-right > .btn-icon { width: 34px; height: 34px; min-height: 34px; padding: 0; flex: 0 0 auto; }
   .ad-topbar-right .btn-label { display: none; }
+  /* 移动端系统状态条改为纵向清单，避免多个状态项在窄屏挤成不规则换行 */
+  .sys-strip { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 4px 14px 6px; }
+  .sys-strip .sys-item { display: flex; align-items: baseline; gap: 7px; width: 100%; min-width: 0; padding: 8px 0; border-bottom: 1px solid var(--line); line-height: 1.55; }
+  .sys-strip .sys-item .sys-dot { align-self: center; }
+  .sys-strip .sys-label { flex: 0 0 auto; color: var(--muted); }
+  .sys-strip .sys-item b { flex: 1 1 auto; min-width: 0; text-align: right; color: var(--ink-2); overflow-wrap: anywhere; }
+  .sys-strip .sys-item-port { flex-wrap: wrap; row-gap: 2px; }
+  .sys-strip .sys-item-port b { flex-basis: 100%; text-align: left; }
+  .sys-strip .sys-spacer { display: none; }
+  .sys-strip > a { justify-self: start; padding: 9px 0 3px; font-weight: 600; color: var(--brand); }
   .ad-view { padding: 12px 10px 40px; }
   .card { padding: 16px 14px; }
-  .page-head h2 { font-size: 18px; }
   .page-head-actions { width: 100%; }
   .toolbar-count { margin-left: 0; flex-basis: 100%; }
   .test-sms-row { flex-direction: column; align-items: stretch; }
@@ -1038,4 +1119,26 @@ body.admin .modal-mask > .modal { position: relative; z-index: 1; }
   .cert-option { padding: 10px 11px; }
   .code-block pre { font-size: 11.5px; }
   .https-card > .card-head { padding: 11px 14px; }
+}
+
+/* 首访浮窗移动端：收紧间距与字号，避免窄屏拥挤或横向溢出 */
+@media (max-width: 560px) {
+  .welcome { gap: 12px; }
+  .welcome-hero { align-items: flex-start; gap: 9px; padding-bottom: 12px; }
+  .welcome-mark { width: 42px; height: 42px; border-radius: 10px; }
+  .welcome-hero-text { flex: 1 1 auto; min-width: 0; }
+  .welcome-hero-text h3 { font-size: 15px; overflow-wrap: anywhere; }
+  .welcome-hero-text p { font-size: 12px; }
+  .welcome-hero > .badge { flex: 0 0 auto; margin-top: 2px; font-size: 10.5px; padding: 2px 6px; }
+  .welcome-item { gap: 8px; }
+  .welcome-item > div { min-width: 0; }
+  .welcome-item b { font-size: 12.5px; }
+  .welcome-item p { font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
+  .welcome-ico { width: 28px; height: 28px; }
+  .welcome-copy { gap: 8px; padding: 9px 10px; }
+  .welcome-copy > span { flex: 0 0 auto; }
+  .welcome-copy > code { flex: 1 1 auto; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+  .welcome-copy .btn { min-height: 40px; }
+  .welcome-foot { gap: 8px; padding-top: 0; }
+  .welcome-foot .btn { flex: 1 1 auto; justify-content: center; min-height: 42px; padding: 8px 10px; text-align: center; }
 }

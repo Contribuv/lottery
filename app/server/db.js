@@ -195,6 +195,39 @@ function migrate(db) {
     `);
     db.exec('PRAGMA user_version = 2;');
   }
+  if (ver < 3) {
+    // v3：用户头像（base64 data URL 直接存库，避免新增上传目录与权限配置）
+    const hasAvatar = db.prepare('PRAGMA table_info(merchants)').all().some((c) => c.name === 'avatar');
+    if (!hasAvatar) db.exec("ALTER TABLE merchants ADD COLUMN avatar TEXT NOT NULL DEFAULT '';");
+    db.exec('PRAGMA user_version = 3;');
+  }
+  if (ver < 4) {
+    // v4：奖品内定（用户权限默认关闭，奖品可指定内定中奖人手机号与备注）
+    const cols = (table) => new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+    const mc = cols('merchants');
+    if (!mc.has('can_fix_prize')) db.exec('ALTER TABLE merchants ADD COLUMN can_fix_prize INTEGER NOT NULL DEFAULT 0;');
+    const pc = cols('prizes');
+    if (!pc.has('fixed_phone')) db.exec("ALTER TABLE prizes ADD COLUMN fixed_phone TEXT NOT NULL DEFAULT '';");
+    if (!pc.has('fixed_name')) db.exec("ALTER TABLE prizes ADD COLUMN fixed_name TEXT NOT NULL DEFAULT '';");
+    db.exec('PRAGMA user_version = 4;');
+  }
+  if (ver < 5) {
+    // v5：活动后台自助注册验证（注册邀请码与短信验证码记录，默认关闭注册）
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS registration_codes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        phone TEXT NOT NULL,
+        code_hash TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        consumed INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        ip TEXT NOT NULL DEFAULT ''
+      );
+      CREATE INDEX IF NOT EXISTS idx_reg_codes_lookup ON registration_codes(phone, id);
+    `);
+    db.exec('PRAGMA user_version = 5;');
+  }
 }
 
 // 简易事务封装（同步函数）
@@ -244,6 +277,8 @@ function defaultConfig() {
     proxy_enabled: false, // 内置反向代理：默认关闭，启用并重启后按飞牛证书提供 HTTPS 入口
     proxy_port: 0, // 0 表示使用默认反向代理端口（cfg.HTTPS_PORT）
     proxy_cert_domain: '', // 选用的飞牛证书域名
+    allow_register: false, // 活动后台自助注册：默认关闭，由总后台管理员开启
+    register_invite_code: '', // 未配置短信 API 时的管理员邀请码（默认随机生成，可随时轮换）
     sms: defaultSmsConfig(),
   };
 }
@@ -266,12 +301,14 @@ function getConfig(db, cfg) {
   // 旧版本默认品牌名为“牛牛抽奖”或“千盈活动”，读取时自动迁移为“抽奖活动”
   if (!out.site_title || out.site_title === '牛牛抽奖' || out.site_title === '千盈活动') out.site_title = '抽奖活动';
   out.site_url = typeof out.site_url === 'string' ? out.site_url.trim().slice(0, 300) : '';
-  // 旧版自定义/自签证书配置已移除，不再保留
+  // 旧版证书配置已移除，不再保留
   delete out.cert_prefer;
   delete out.cert_system_domain;
   out.proxy_enabled = out.proxy_enabled === true || out.proxy_enabled === 1 || out.proxy_enabled === '1';
   out.proxy_port = normalizeProxyPort(out.proxy_port);
   out.proxy_cert_domain = typeof out.proxy_cert_domain === 'string' ? out.proxy_cert_domain.trim().slice(0, 100) : '';
+  out.allow_register = out.allow_register === true || out.allow_register === 1 || out.allow_register === '1';
+  out.register_invite_code = typeof out.register_invite_code === 'string' ? out.register_invite_code.trim().slice(0, 32) : '';
   return out;
 }
 
@@ -282,6 +319,8 @@ function saveConfig(db, patch, current) {
   if (patch.proxy_enabled !== undefined) next.proxy_enabled = !!patch.proxy_enabled;
   if (patch.proxy_port !== undefined) next.proxy_port = normalizeProxyPort(patch.proxy_port);
   if (patch.proxy_cert_domain !== undefined) next.proxy_cert_domain = patch.proxy_cert_domain;
+  if (patch.allow_register !== undefined) next.allow_register = !!patch.allow_register;
+  if (patch.register_invite_code !== undefined) next.register_invite_code = String(patch.register_invite_code || '').trim().slice(0, 32);
   if (patch.sms && typeof patch.sms === 'object') {
     next.sms = Object.assign({}, current.sms, patch.sms);
   }

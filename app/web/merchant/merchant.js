@@ -1,18 +1,65 @@
-/* 抽奖活动 - 商户后台单页应用（无依赖，依赖 shared/ui.js） */
+/* 抽奖活动 - 活动后台单页应用（无依赖，依赖 shared/ui.js） */
 (function () {
   'use strict';
 
   const U = window.NiuUI;
   const {
     esc, el, qs, qsa, toast, openModal, confirmDialog, setBusy, download, qrSvg, copyWithToast,
-    fmtDateTime, fmtShort, fromLocalInput, toLocalInput,
+    fmtDateTime, fmtShort, fromLocalInput, toLocalInput, datetimeInputBounds, validDateTimeInput, dateTimeField,
     TYPE_LABELS, TYPE_DESCS, JOIN_MODE_LABELS, THEMES, THEME_LABELS, THEME_COLORS,
-    PRIZE_ICON_OPTIONS, SOURCE_LABELS, STATUS_LABELS, STATUS_BADGES,
+    PRIZE_ICON_OPTIONS, SOURCE_LABELS, STATUS_LABELS, STATUS_BADGES, eventState,
     DELIVERY_MODE_LABELS, DELIVERY_MODE_DESCS, RECEIVE_METHOD_LABELS, CLAIM_STATUS_LABELS,
     assetUrl, hasPrizeImage, prizeMarkup,
     icon, typeIcon, prizeIconInfo,
   } = U;
   const rawApi = U.api;
+  const AVATAR_RX = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+  const AVATAR_MAX_LEN = 160000;
+
+  function avatarHtml(value) {
+    const v = String(value || '');
+    if (!AVATAR_RX.test(v) || v.length > AVATAR_MAX_LEN) return icon('user', 20);
+    return `<img class="ms-avatar-img" src="${esc(v)}" alt="">`;
+  }
+  function showAvatar(node, value) {
+    if (!node) return;
+    const v = String(value || '');
+    const ok = AVATAR_RX.test(v) && v.length <= AVATAR_MAX_LEN;
+    node.innerHTML = avatarHtml(v);
+    node.classList.toggle('is-empty', !ok);
+  }
+  async function saveAvatar(value) {
+    const res = await api('POST', '/api/merchant-auth/avatar', { avatar: value || '' });
+    if (S.me) S.me.merchant = Object.assign({}, S.me.merchant, (res && res.merchant) || { avatar: value || '' });
+    updateSideUser();
+    showAvatar(qs('#avatar-preview'), S.me && S.me.merchant ? S.me.merchant.avatar : '');
+  }
+  function readAvatarFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('图片读取失败'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('图片格式不支持'));
+        img.onload = () => {
+          const size = 160;
+          const canvas = document.createElement('canvas');
+          canvas.width = size; canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          const side = Math.min(img.width, img.height);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, size, size);
+          ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+          let data = canvas.toDataURL('image/jpeg', 0.86);
+          if (data.length > AVATAR_MAX_LEN) data = canvas.toDataURL('image/jpeg', 0.7);
+          if (!AVATAR_RX.test(data) || data.length > AVATAR_MAX_LEN) { reject(new Error('图片过大，请换一张小一点的')); return; }
+          resolve(data);
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    });
+  }
 
   // ---------- 全局状态 ----------
   const S = {
@@ -55,8 +102,10 @@
   // ---------- 登录 / 账号 ----------
   function showLogin(message) {
     resetPage();
+    setNavOpen(false);
     qs('#app-view').hidden = true;
     qs('#login-view').hidden = false;
+    setAuthMode('login');
     document.title = '登录活动后台 · 抽奖活动';
     qs('#page-title').textContent = '工作台';
     const err = qs('#login-error');
@@ -66,6 +115,42 @@
       const p = qs('#login-password');
       if (u && !u.value) u.focus(); else if (p) p.focus();
     }, 30);
+  }
+
+  function setAuthMode(mode) {
+    const isReg = mode === 'register';
+    qs('#login-form').hidden = isReg;
+    qs('#register-form').hidden = !isReg;
+    qs('#auth-title').textContent = isReg ? '注册活动后台账号' : '登录活动后台';
+    qs('#auth-desc').textContent = isReg
+      ? '注册后即可创建抽奖活动、配置奖品与参与方式、导入参与名单并处理中奖发放。'
+      : '登录后可创建抽奖活动、配置奖品与参与方式、导入参与名单并处理中奖发放。';
+    qs('#auth-switch-text').textContent = isReg ? '已有账号？返回登录。' : '还没有账号？请联系总后台管理员创建。';
+    const sw = qs('#btn-auth-switch');
+    sw.textContent = isReg ? '返回登录' : '注册账号';
+    sw.hidden = !isReg && !(S.regConfig && S.regConfig.enabled);
+    document.title = isReg ? '注册活动后台 · 抽奖活动' : '登录活动后台 · 抽奖活动';
+    const err = qs('#login-error');
+    err.hidden = true;
+    err.textContent = '';
+    if (isReg) {
+      setTimeout(() => { try { qs('#reg-username').focus(); } catch (_) {} }, 30);
+    }
+  }
+
+  async function loadRegConfig() {
+    try {
+      const conf = await rawApi('GET', '/api/registration/config');
+      S.regConfig = conf || { enabled: false, mode: 'invite' };
+      qs('#reg-sms-field').hidden = conf.mode !== 'sms';
+      qs('#reg-invite-field').hidden = conf.mode === 'sms';
+      const sw = qs('#btn-auth-switch');
+      if (sw) sw.hidden = !conf.enabled;
+      return conf;
+    } catch (_) {
+      S.regConfig = { enabled: false, mode: 'invite' };
+      return S.regConfig;
+    }
   }
 
   async function loadMe() {
@@ -86,8 +171,7 @@
     const name = m.display_name || m.username;
     qs('#side-name').textContent = name;
     qs('#side-account').textContent = '@' + m.username;
-    const ch = Array.from(String(name || '商').trim())[0] || '商';
-    qs('#side-avatar').textContent = ch;
+    showAvatar(qs('#side-avatar'), m.avatar);
   }
 
   function enterApp() {
@@ -122,10 +206,76 @@
       }
     });
 
+    qs('#btn-auth-switch').addEventListener('click', () => {
+      const isReg = !qs('#register-form').hidden;
+      setAuthMode(isReg ? 'login' : 'register');
+    });
+
+    const btnRegSms = qs('#btn-reg-sms');
+    btnRegSms.addEventListener('click', async () => {
+      const phone = qs('#reg-phone').value.replace(/\s|-/g, '');
+      const errBox = qs('#login-error');
+      errBox.hidden = true;
+      if (!/^1[3-9]\d{9}$/.test(phone)) { errBox.textContent = '请填写正确的 11 位手机号'; errBox.hidden = false; qs('#reg-phone').focus(); return; }
+      if (btnRegSms.classList.contains('is-loading')) return;
+      setBusy(btnRegSms, true, '发送中…');
+      try {
+        const res = await rawApi('POST', '/api/registration/sms', { phone });
+        const hint = qs('#reg-sms-hint');
+        hint.textContent = res && res.debug_code ? `调试模式验证码：${res.debug_code}（5 分钟内有效）` : '验证码已发送，5 分钟内有效';
+        qs('#reg-code').focus();
+      } catch (err) {
+        errBox.textContent = (err && err.message) || '验证码发送失败';
+        errBox.hidden = false;
+      } finally {
+        setBusy(btnRegSms, false);
+      }
+    });
+
+    qs('#register-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errBox = qs('#login-error');
+      errBox.hidden = true;
+      const username = qs('#reg-username').value.trim();
+      const displayName = qs('#reg-display-name').value.trim();
+      const phone = qs('#reg-phone').value.replace(/\s|-/g, '');
+      const password = qs('#reg-password').value;
+      const password2 = qs('#reg-password2').value;
+      const code = qs('#reg-code').value.trim();
+      const inviteCode = qs('#reg-invite-code').value.trim();
+      if (!/^[A-Za-z0-9_.@-]{3,32}$/.test(username)) { errBox.textContent = '用户账号需为 3-32 位字母、数字或 _ . @ -'; errBox.hidden = false; return; }
+      if (!/^1[3-9]\d{9}$/.test(phone)) { errBox.textContent = '请填写正确的 11 位手机号'; errBox.hidden = false; return; }
+      if (password.length < 8 || password.length > 128 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+        errBox.textContent = '密码需为 8-128 位，且同时包含字母和数字';
+        errBox.hidden = false;
+        return;
+      }
+      if (password !== password2) { errBox.textContent = '两次输入的密码不一致'; errBox.hidden = false; return; }
+      const payload = { username, display_name: displayName, phone, password };
+      if (S.regConfig && S.regConfig.mode === 'sms') payload.code = code;
+      else payload.invite_code = inviteCode;
+      const btn = qs('#reg-submit');
+      if (btn.classList.contains('is-loading')) return;
+      setBusy(btn, true, '注册中…');
+      try {
+        await rawApi('POST', '/api/registration/register', payload);
+        const ok = await loadMe();
+        if (!ok) { errBox.textContent = '注册成功但读取账号信息失败，请刷新页面重试'; errBox.hidden = false; return; }
+        qs('#register-form').reset();
+        enterApp();
+      } catch (err) {
+        errBox.textContent = (err && err.message) || '注册失败';
+        errBox.hidden = false;
+      } finally {
+        setBusy(btn, false);
+      }
+    });
+
     qs('#btn-logout').addEventListener('click', async () => {
       try { await rawApi('POST', '/api/merchant-auth/logout'); } catch (_) {}
       S.me = null;
       showLogin('已退出登录');
+      loadRegConfig();
     });
 
     qs('#btn-chpw').addEventListener('click', openChangePwModal);
@@ -134,6 +284,20 @@
   function openChangePwModal() {
     const body = el('div');
     body.innerHTML = `
+      <div class="account-avatar">
+        <div class="account-avatar-preview" id="avatar-preview"></div>
+        <div class="account-avatar-main">
+          <span class="label">头像</span>
+          <div class="account-avatar-btns">
+            <button class="btn btn-sm" type="button" id="avatar-pick">上传头像</button>
+            <button class="btn btn-ghost btn-sm" type="button" id="avatar-clear">恢复默认</button>
+          </div>
+          <div class="hint">支持 JPG / PNG / WebP，自动裁成方形并压缩；不设置时显示默认空头像。</div>
+        </div>
+      </div>
+      <input type="file" id="avatar-file" accept="image/png,image/jpeg,image/webp" hidden>
+      <div class="form-error" id="avatar-error" hidden></div>
+      <div class="form-divider"></div>
       <div class="form-error" id="cpw-error" hidden></div>
       <div class="field">
         <label class="label" for="cpw-old">原密码</label>
@@ -149,8 +313,9 @@
       </div>
       <div class="hint">修改密码后，其他设备上的登录会话将全部失效。</div>
     `;
+    showAvatar(qs('#avatar-preview', body), S.me && S.me.merchant ? S.me.merchant.avatar : '');
     openModal({
-      title: '修改登录密码',
+      title: '账号设置',
       body,
       actions: [
         { text: '取消', kind: 'ghost' },
@@ -179,6 +344,44 @@
           },
         },
       ],
+    });
+
+    const fileInput = qs('#avatar-file', body);
+    const btnPick = qs('#avatar-pick', body);
+    const btnClear = qs('#avatar-clear', body);
+    const avatarErr = qs('#avatar-error', body);
+    const failAvatar = (msg) => { avatarErr.textContent = msg; avatarErr.hidden = false; };
+    btnPick.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files && fileInput.files[0];
+      fileInput.value = '';
+      if (!file) return;
+      avatarErr.hidden = true;
+      if (file.size > 8 * 1024 * 1024) return failAvatar('图片不能超过 8MB');
+      setBusy(btnPick, true, '处理中…');
+      try {
+        const data = await readAvatarFile(file);
+        await saveAvatar(data);
+        toast('头像已更新', 'ok');
+      } catch (err) {
+        if (err && err.status === 401) return;
+        failAvatar((err && err.message) || '头像保存失败');
+      } finally {
+        setBusy(btnPick, false);
+      }
+    });
+    btnClear.addEventListener('click', async () => {
+      avatarErr.hidden = true;
+      setBusy(btnClear, true, '处理中…');
+      try {
+        await saveAvatar('');
+        toast('已恢复默认头像', 'ok');
+      } catch (err) {
+        if (err && err.status === 401) return;
+        failAvatar((err && err.message) || '操作失败');
+      } finally {
+        setBusy(btnClear, false);
+      }
     });
   }
 
@@ -209,6 +412,16 @@
     document.title = (title ? title + ' · ' : '') + '活动后台 · 抽奖活动';
   }
 
+  function setNavOpen(open) {
+    const app = qs('#app-view');
+    if (!app) return;
+    const on = !!open;
+    app.classList.toggle('nav-open', on);
+    const toggle = qs('#btn-nav-toggle');
+    if (toggle) toggle.setAttribute('aria-expanded', on ? 'true' : 'false');
+    document.body.classList.toggle('nav-lock', on);
+  }
+
   function setNav(route) {
     let active = 'overview';
     if (route.name === 'events' || route.name === 'event-detail') active = 'events';
@@ -222,6 +435,7 @@
 
   async function render() {
     if (!S.me) return;
+    setNavOpen(false);
     resetPage();
     const seq = ++S.seq;
     const route = parseRoute();
@@ -239,7 +453,6 @@
         view.innerHTML = '';
         view.appendChild(el('div', { class: 'card' }, el('div', { class: 'empty' },
           el('span', { class: 'empty-icon', html: icon('search', 18) }),
-          el('div', { class: 'empty-title' }, '页面不存在'),
           el('div', { class: 'mb-16' }, '你访问的页面不存在或已被移动。'),
           el('a', { class: 'btn btn-primary', href: '#/' }, '返回工作台')
         )));
@@ -249,9 +462,9 @@
       if (err && err.status === 401) return; // 已跳转登录页
       view.innerHTML = '';
       const is404 = err && err.status === 404;
+      setPageTitle(is404 ? '活动不存在' : '加载失败');
       view.appendChild(el('div', { class: 'card' }, el('div', { class: 'empty' },
         el('span', { class: 'empty-icon', html: icon(is404 ? 'search' : 'alert', 18) }),
-        el('div', { class: 'empty-title' }, is404 ? '活动不存在' : '加载失败'),
         el('div', { class: 'mb-16' }, is404 ? '该活动不存在，或不属于当前登录账号。' : ((err && err.message) || '网络异常，请稍后重试')),
         el('div', { class: 'row', style: { justifyContent: 'center' } },
           el('a', { class: 'btn btn-ghost', href: '#/events' }, '返回活动列表'),
@@ -394,7 +607,7 @@
   }
 
   function makeEventCard(ev) {
-    const card = el('div', { class: 'ev-card', 'data-theme': ev.theme || 'red', role: 'link', tabindex: '0', 'aria-label': `${ev.title}，${STATUS_LABELS[ev.status] || ev.status}` });
+    const card = el('div', { class: 'ev-card', 'data-theme': ev.theme || 'red', role: 'link', tabindex: '0', 'aria-label': `${ev.title}，${eventState(ev).label}` });
     const openDetail = () => { location.hash = `#/events/${ev.id}`; };
     card.addEventListener('click', (e) => { if (e.target.closest('button, a')) return; openDetail(); });
     card.addEventListener('keydown', (e) => { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openDetail(); } });
@@ -405,7 +618,7 @@
         el('div', { class: 'ev-title' }, ev.title),
         el('div', { class: 'ev-sub' }, ev.subtitle || ev.type_label)
       ),
-      el('span', { class: 'badge ' + (STATUS_BADGES[ev.status] || 'badge-muted') }, STATUS_LABELS[ev.status] || ev.status)
+      el('span', { class: 'badge ' + eventState(ev).badge }, eventState(ev).label)
     ));
 
     const meta = el('div', { class: 'ev-meta' });
@@ -433,7 +646,7 @@
       class: 'btn btn-ghost', type: 'button', title: '复制参与链接', html: icon('link', 13) + '复制链接',
       onclick: (e) => { e.stopPropagation(); copyWithToast(joinUrl, '参与链接已复制'); },
     }));
-    if (ev.status === 'running') {
+    if (eventState(ev).key === 'running') {
       btns.appendChild(el('button', {
         class: 'btn btn-soft', type: 'button', title: '打开大屏', html: icon('screen', 13) + '大屏',
         onclick: (e) => { e.stopPropagation(); openScreen(ev); },
@@ -453,7 +666,6 @@
     view.innerHTML = '';
     view.appendChild(el('div', { class: 'page-head' },
       el('div', {},
-        el('h2', {}, '我的活动'),
         el('p', {}, `共 ${events.length} 个活动${events.length ? '，点击活动卡片进入管理' : ''}`)
       ),
       el('a', { class: 'btn btn-primary', href: '#/events/new', html: icon('plus', 14) + '创建活动' })
@@ -475,6 +687,8 @@
     const participantCount = Number(opts.participantCount || 0);
     const settled = !!(ev && ev.type === 'countdown' && ev.countdown_settled);
     const lockedType = isEdit && (participantCount > 0 || settled);
+    const dt = datetimeInputBounds();
+    const dtRange = `可选范围 ${dt.min.slice(0, 4)} 年至 ${dt.max.slice(0, 4)} 年`;
 
     const form = el('form', { class: 'event-form', novalidate: true, autocomplete: 'off' });
 
@@ -521,6 +735,7 @@
       </label>`;
     }).join('');
     const isCountdown = !isEdit || ev.type === 'countdown';
+    const canFixPrize = !!(S.me && S.me.merchant && S.me.merchant.can_fix_prize);
 
     form.innerHTML = `
       <div class="form-error" id="ev-form-error" hidden></div>
@@ -571,21 +786,21 @@
         <div class="form-grid">
           <div class="field">
             <label class="label" for="ev-start">开始时间</label>
-            <input class="input" id="ev-start" name="start_at" type="datetime-local" value="${esc(ev && ev.start_at ? toLocalInput(ev.start_at) : '')}">
-            <div class="hint">留空表示开始后即可参与。</div>
+            ${dateTimeField({ id: 'ev-start', name: 'start_at', value: ev && ev.start_at ? toLocalInput(ev.start_at) : '' })}
+            <div class="hint">留空表示开始后即可参与。${dtRange}。</div>
           </div>
           <div class="field">
             <label class="label" for="ev-end">结束时间</label>
-            <input class="input" id="ev-end" name="end_at" type="datetime-local" value="${esc(ev && ev.end_at ? toLocalInput(ev.end_at) : '')}">
-            <div class="hint">留空表示长期有效，可随时手动结束。</div>
+            ${dateTimeField({ id: 'ev-end', name: 'end_at', value: ev && ev.end_at ? toLocalInput(ev.end_at) : '' })}
+            <div class="hint">留空表示长期有效，可随时手动结束。${dtRange}。</div>
           </div>
         </div>
         <div class="field" id="draw-at-field"${isCountdown ? '' : ' hidden'}>
           <label class="label" for="ev-draw">统一开奖时间<span class="req">*</span></label>
-          <input class="input" id="ev-draw" name="draw_at" type="datetime-local" value="${esc(ev && ev.draw_at ? toLocalInput(ev.draw_at) : '')}"${settled ? ' disabled' : ''}>
+          ${dateTimeField({ id: 'ev-draw', name: 'draw_at', value: ev && ev.draw_at ? toLocalInput(ev.draw_at) : '', disabled: settled })}
           <div class="hint">${settled
             ? '活动已开奖，开奖时间不可再修改。'
-            : '倒计时结束时，系统会自动为所有已加入的参与者随机开奖；开奖后不再接受新参与者，请确保开奖时间晚于当前时间。'}</div>
+            : `倒计时结束时，系统会自动为所有已加入的参与者随机开奖；开奖后不再接受新参与者，请确保开奖时间晚于当前时间。${dtRange}。`}</div>
         </div>
         <div class="field">
           <span class="label">中奖发放方式<span class="req">*</span></span>
@@ -605,6 +820,7 @@
                 ? '尚未配置阿里云短信服务，暂不可开启。可先在总后台的「系统设置」中配置，或直接不开启。'
                 : '开启后参与者加入时需填写短信验证码，防止刷奖；测试环境会直接显示验证码。'}</div>
             </div>
+            ${canFixPrize ? '<div class="choice-row"><div class="hint">已开通「奖品内定」：活动创建后，在「奖品」页添加或编辑奖品时可填写内定中奖人手机号。</div></div>' : ''}
           </div>
         </div>
       </div>
@@ -654,6 +870,9 @@
       const deliveryMode = form.querySelector('input[name="delivery_mode"]:checked').value;
 
       if (!title) return showErr('请填写活动名称', '#ev-title');
+      for (const [val, label, sel] of [[startVal, '开始时间', '#ev-start'], [endVal, '结束时间', '#ev-end'], [drawVal, '开奖时间', '#ev-draw']]) {
+        if (val && !validDateTimeInput(val)) return showErr(`${label}超出可选范围（${dt.min.slice(0, 4)}–${dt.max.slice(0, 4)} 年）`, sel);
+      }
       if (type === 'countdown' && !settled && !drawVal) return showErr('请设置倒计时开奖的统一开奖时间', '#ev-draw');
       if (startVal && endVal && new Date(endVal).getTime() <= new Date(startVal).getTime()) return showErr('结束时间必须晚于开始时间', '#ev-end');
       if (type === 'countdown' && endVal && drawVal && new Date(endVal).getTime() < new Date(drawVal).getTime()) return showErr('结束时间不能早于开奖时间', '#ev-end');
@@ -698,7 +917,6 @@
     view.innerHTML = '';
     view.appendChild(el('div', { class: 'page-head' },
       el('div', {},
-        el('h2', {}, '创建活动'),
         el('p', {}, '填写活动信息并创建，配置奖品，开始活动，然后分享参与链接或二维码。')
       ),
       el('a', { class: 'btn btn-ghost', href: '#/events', html: icon('arrowLeft', 14) + '返回列表' })
@@ -719,7 +937,7 @@
     const data = await api('GET', `/api/merchant/events/${id}`);
     if (seq !== S.seq) return;
     const ev = data.event;
-    setPageTitle(ev.title);
+    setPageTitle('活动详情');
 
     view.innerHTML = '';
     const head = el('div', { class: 'detail-head' });
@@ -728,10 +946,10 @@
       el('div', { class: 'detail-title' },
         el('span', { class: 'ev-ico ev-ico-lg', 'data-theme': ev.theme || 'red', html: typeIcon(ev.type, 18) }),
         el('span', {}, ev.title),
-        el('span', { class: 'badge ' + (STATUS_BADGES[ev.status] || 'badge-muted') }, STATUS_LABELS[ev.status] || ev.status)
+        el('span', { class: 'badge ' + eventState(ev).badge }, eventState(ev).label)
       ),
       el('div', { class: 'detail-sub' },
-        el('span', {}, `${ev.type_label} · ${ev.join_mode_label} · 活动码`),
+        el('span', {}, `${ev.type_label} · ${ev.join_mode_label} · 活动码 `),
         el('span', { class: 'code-pill' }, ev.code)
       )
     );
@@ -995,6 +1213,7 @@
     addInfo('参与方式', ev.join_mode_label);
     addInfo('短信验证码', ev.require_sms ? '已开启' : '未开启');
     addInfo('中奖发放方式', ev.delivery_mode_label || DELIVERY_MODE_LABELS[ev.delivery_mode] || '快递邮寄');
+    if (ev.stats && Number(ev.stats.fixed) > 0) addInfo('内定奖品', `${Number(ev.stats.fixed)} 个`);
     addInfo('开始时间', ev.start_at ? fmtDateTime(ev.start_at) : '未设置（开始后即可参与）');
     addInfo('结束时间', ev.end_at ? fmtDateTime(ev.end_at) : '未设置（长期有效）');
     if (ev.type === 'countdown') addInfo('开奖时间', ev.draw_at ? fmtDateTime(ev.draw_at) : '未设置');
@@ -1017,7 +1236,7 @@
     const head = el('div', { class: 'row-between row-wrap' },
       el('div', {},
         el('div', { class: 'sec-heading' }, '奖品设置'),
-        el('div', { class: 'hint', style: { maxWidth: '720px' } }, '参与者按权重随机抽取；实物奖品库存抽完即止，“谢谢参与”不消耗库存。权重越高越容易被抽中，修改库存时剩余数量会按差额自动调整。')
+        el('div', { class: 'hint', style: { maxWidth: '720px' } }, '参与者按权重随机抽取；实物奖品库存抽完即止，“谢谢参与”不消耗库存。权重越高越容易被抽中，修改库存时剩余数量会按差额自动调整。' + (S.me && S.me.merchant && S.me.merchant.can_fix_prize ? ' 已开通奖品内定：可在添加或编辑奖品时为奖品指定内定中奖人手机号，系统会为该手机号预留 1 份库存。' : ''))
       ),
       el('button', {
         class: 'btn btn-primary', type: 'button', html: icon('plus', 14) + '添加奖品',
@@ -1043,6 +1262,7 @@
         el('span', {}, p.name),
         p.is_thanks ? (String(p.name || '').includes('谢谢参与') ? null : el('span', { class: 'badge badge-muted' }, '谢谢参与'))
           : (p.level ? el('span', { class: 'badge badge-gold' }, p.level) : null),
+        p.fixed_phone ? el('span', { class: 'badge badge-info' }, p.fixed_claimed ? '内定已中奖' : '内定') : null,
         !p.is_thanks && hasPrizeImage(p) ? el('span', { class: 'badge badge-info' }, '自定义图片') : null
       );
       const meta = el('div', { class: 'p-meta' });
@@ -1055,6 +1275,12 @@
       }
       const pct = totalWeight > 0 ? ((Number(p.weight) || 0) / totalWeight * 100).toFixed(1) : '0.0';
       meta.appendChild(el('span', {}, '权重 ', el('b', {}, String(p.weight)), `（初始概率约 ${pct}%）`));
+      if (p.fixed_phone) {
+        meta.appendChild(el('span', { class: 'p-fixed' },
+          '内定中奖人 ', el('b', {}, (p.fixed_name ? p.fixed_name + ' · ' : '') + p.fixed_phone),
+          p.fixed_claimed ? '（已中奖）' : (p.fixed_reserved ? '（已预留 1 份库存）' : '')
+        ));
+      }
       item.append(
         el('div', { class: 'p-ico', html: prizeMarkup(p, { cls: 'prize-badge' + (p.is_thanks ? '' : ' theme'), thanks: !!p.is_thanks }) }),
         el('div', { class: 'p-main' }, nameRow, p.description ? el('div', { class: 'p-desc' }, p.description) : null, meta),
@@ -1128,6 +1354,7 @@
 
   function openPrizeModal(ev, prize, defaults, done) {
     const isEdit = !!prize;
+    const canFixPrize = !!(S.me && S.me.merchant && S.me.merchant.can_fix_prize);
     const p = prize || Object.assign({
       name: '', level: '', description: '', icon: '', image: '', is_thanks: false, total: 1, weight: 1, remaining: 0,
     }, defaults || {});
@@ -1190,6 +1417,23 @@
         </label>
         <div class="hint">开启后不占库存、不影响中奖概率；抽中时统一显示礼物图标，不使用图片和单字标识。</div>
       </div>
+      ${canFixPrize ? `<div class="field" id="pf-fixed-field">
+        <div class="label-row">
+          <span class="label">奖品内定（可选）</span>
+          <span class="hint">已开通内定权限</span>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label class="label" for="pf-fixed-phone">内定中奖人手机号</label>
+            <input class="input" id="pf-fixed-phone" maxlength="11" inputmode="numeric" placeholder="11 位手机号" value="${esc(p.fixed_phone || '')}" autocomplete="off">
+          </div>
+          <div class="field">
+            <label class="label" for="pf-fixed-name">姓名 / 备注</label>
+            <input class="input" id="pf-fixed-name" maxlength="20" placeholder="选填，方便核对" value="${esc(p.fixed_name || '')}" autocomplete="off">
+          </div>
+        </div>
+        <div class="hint">填写后，该手机号参与并抽此奖品时必中，系统会为其预留 1 份库存，其他参与者不能抽走预留的这 1 份；同一手机号在一个活动中只能内定一个奖品，且不能是已参与并抽奖的手机号。留空表示不内定。</div>
+      </div>` : ''}
       <div class="form-grid">
         <div class="field" id="pf-total-field">
           <label class="label" for="pf-total">奖品总数<span class="req">*</span></label>
@@ -1212,6 +1456,9 @@
     const iconPicked = q('#pf-icon-picked');
     const iconField = q('#pf-icon-field');
     const thanksInput = q('#pf-thanks');
+    const fixedField = q('#pf-fixed-field');
+    const fixedPhoneInput = q('#pf-fixed-phone');
+    const fixedNameInput = q('#pf-fixed-name');
     const totalField = q('#pf-total-field');
     const totalInput = q('#pf-total');
     const imgPreview = q('#pf-img-preview');
@@ -1285,6 +1532,10 @@
       totalField.hidden = on;
       iconField.hidden = on;
       iconField.classList.toggle('is-disabled', on);
+      if (fixedField) {
+        fixedField.hidden = on;
+        fixedField.classList.toggle('is-disabled', on);
+      }
       pickBtn.disabled = on || uploading;
       clearBtn.disabled = on || uploading || !imageUrl;
       renderPreview();
@@ -1346,6 +1597,9 @@
             if (weightRaw === '' || !Number.isInteger(weight) || weight < 0 || weight > 1000000) return fail('抽取权重需为 0 ~ 1000000 的整数', '#pf-weight');
             if (isThanks && weight <= 0) return fail('“谢谢参与”的权重需大于 0', '#pf-weight');
             if (!isThanks && (totalRaw === '' || !Number.isInteger(total) || total < 1 || total > 1000000)) return fail('奖品总数需为 1 ~ 1000000 的整数', '#pf-total');
+            const fixedPhone = (!isThanks && canFixPrize && fixedPhoneInput) ? fixedPhoneInput.value.trim().replace(/[\s-]/g, '') : '';
+            const fixedName = (fixedPhone && fixedNameInput) ? fixedNameInput.value.trim() : '';
+            if (fixedPhone && !/^1[3-9]\d{9}$/.test(fixedPhone)) return fail('内定中奖人手机号需为 11 位手机号', '#pf-fixed-phone');
             const payload = {
               name,
               level: q('#pf-level').value.trim(),
@@ -1353,6 +1607,8 @@
               icon, image: isThanks ? '' : imageUrl,
               is_thanks: isThanks, weight,
               total: isThanks ? 0 : total,
+              fixed_phone: fixedPhone,
+              fixed_name: fixedName,
             };
             try {
               const res = isEdit
@@ -1892,7 +2148,27 @@
   async function boot() {
     bindLogin();
     window.addEventListener('hashchange', () => { if (S.me) render(); });
+    const navToggle = qs('#btn-nav-toggle');
+    const navClose = qs('#btn-nav-close');
+    const navScrim = qs('#ms-nav-scrim');
+    if (navToggle) navToggle.addEventListener('click', () => {
+      const app = qs('#app-view');
+      setNavOpen(!(app && app.classList.contains('nav-open')));
+    });
+    if (navClose) navClose.addEventListener('click', () => setNavOpen(false));
+    if (navScrim) navScrim.addEventListener('click', () => setNavOpen(false));
+    qsa('.ms-nav a').forEach((a) => a.addEventListener('click', () => setNavOpen(false)));
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const app = qs('#app-view');
+      if (app && app.classList.contains('nav-open')) {
+        e.preventDefault();
+        setNavOpen(false);
+      }
+    });
+    window.addEventListener('resize', () => { if (window.innerWidth > 980) setNavOpen(false); });
     const ok = await loadMe();
+    await loadRegConfig();
     if (ok) enterApp();
     else showLogin();
   }

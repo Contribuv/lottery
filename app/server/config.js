@@ -8,7 +8,7 @@ const fs = require('fs');
 
 const APP_DIR = path.resolve(__dirname, '..'); // 应用目录（含 server/、web/、ui/）
 const WEB_DIR = path.join(APP_DIR, 'web');
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const APP_NAME = 'com.haozi.lottery';
 const GATEWAY_PREFIX = '/app/com-haozi-lottery';
 

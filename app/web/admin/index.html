@@ -38,17 +38,18 @@
 
   <!-- 总后台主体 -->
   <div id="app-view" class="ad-shell" hidden>
-    <aside class="ad-side">
+    <aside class="ad-side" id="ad-side">
       <a class="brand ad-brand" href="#/overview">
         <span class="ad-brand-text">
           <span class="brand-name">抽奖活动</span>
           <span class="brand-sub">总后台</span>
         </span>
       </a>
+      <button class="ad-nav-close" type="button" id="btn-nav-close" aria-label="关闭导航" title="关闭导航"><span class="ico" data-icon="close"></span></button>
       <nav class="ad-nav" aria-label="总后台导航">
         <div class="ad-nav-label">运营</div>
         <a href="#/overview" data-nav="overview"><span class="ico" data-icon="overview"></span><span>概览</span></a>
-        <a href="#/merchants" data-nav="merchants"><span class="ico" data-icon="store"></span><span>商户管理</span></a>
+        <a href="#/merchants" data-nav="merchants"><span class="ico" data-icon="store"></span><span>用户管理</span></a>
         <a href="#/events" data-nav="events"><span class="ico" data-icon="calendar"></span><span>活动总览</span></a>
         <a href="#/winners" data-nav="winners"><span class="ico" data-icon="trophy"></span><span>中奖与收货</span></a>
         <div class="ad-nav-label">系统</div>
@@ -69,12 +70,16 @@
         <div class="ad-side-note">飞牛 fnOS 管理员</div>
       </div>
     </aside>
+    <div class="ad-nav-scrim" id="ad-nav-scrim" aria-hidden="true"></div>
 
     <div class="ad-main">
       <header class="ad-topbar">
-        <div class="ad-topbar-title" id="page-title">概览</div>
+        <div class="ad-topbar-left">
+          <button class="btn btn-ghost btn-icon ad-nav-toggle" type="button" id="btn-nav-toggle" aria-label="打开导航" aria-controls="ad-side" aria-expanded="false" title="打开导航"><span class="ico" data-icon="menu"></span></button>
+          <div class="ad-topbar-title" id="page-title">概览</div>
+        </div>
         <div class="ad-topbar-right">
-          <span class="ad-admin-chip" id="top-admin">管理员</span>
+          <span class="ad-admin-chip" id="top-admin" title="管理员"><span class="ad-chip-role">管理员</span><span class="ad-chip-sep" aria-hidden="true">·</span><span class="ad-chip-name" id="top-admin-name">—</span></span>
           <button class="btn btn-ghost btn-sm ad-topbar-btn" type="button" data-theme-trigger title="外观设置" aria-label="外观设置">
             <span class="ico" data-icon="palette"></span><span class="btn-label">外观</span>
           </button>

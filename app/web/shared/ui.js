@@ -172,6 +172,7 @@
     info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
     check: '<path d="M20 6L9 17l-5-5"/>',
     close: '<path d="M18 6L6 18M6 6l12 12"/>',
+    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
     lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
     shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/>',
     external: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6M10 14L21 3"/>',
@@ -363,6 +364,524 @@
     const d = new Date(v);
     return Number.isNaN(d.getTime()) ? '' : d.toISOString();
   }
+  // 活动时间允许范围：2000-01-01 ~ 当前年份后 10 年的年末
+  // datetime-local 浏览器默认允许输入到 275760 年，必须显式加 min/max 限制
+  function datetimeInputBounds() {
+    const now = new Date();
+    const p = (n) => pad2(n);
+    return {
+      min: '2000-01-01T00:00',
+      max: `${now.getFullYear() + 10}-12-31T23:59`,
+      minMs: new Date(2000, 0, 1, 0, 0).getTime(),
+      maxMs: new Date(now.getFullYear() + 10, 11, 31, 23, 59, 59, 999).getTime(),
+    };
+  }
+  function validDateTimeInput(v) {
+    if (!v) return true;
+    const b = datetimeInputBounds();
+    const t = new Date(v).getTime();
+    return Number.isFinite(t) && t >= b.minMs - 86400000 && t <= b.maxMs;
+  }
+
+  // ---------- 自定义下拉（不用原生 select 弹层，保留真实 select 负责取值与 change 事件） ----------
+  const csRecords = new WeakMap();
+  const csState = { select: null, wrap: null, valueEl: null, menu: null, optionEls: [], active: -1 };
+  let csUid = 0;
+
+  function csClose(restoreFocus) {
+    const st = csState;
+    if (!st.menu) return;
+    const wrap = st.wrap;
+    const menu = st.menu;
+    st.select = null; st.wrap = null; st.valueEl = null; st.menu = null; st.optionEls = []; st.active = -1;
+    if (wrap) {
+      wrap.setAttribute('aria-expanded', 'false');
+      wrap.removeAttribute('aria-controls');
+      wrap.removeAttribute('aria-activedescendant');
+    }
+    if (menu && menu.parentNode) menu.parentNode.removeChild(menu);
+    if (restoreFocus && wrap && wrap.isConnected && typeof wrap.focus === 'function') {
+      try { wrap.focus({ preventScroll: true }); } catch (_) { try { wrap.focus(); } catch (_) {} }
+    }
+  }
+
+  function csSync(select) {
+    const rec = csRecords.get(select);
+    if (!rec) return;
+    const opt = select.selectedIndex >= 0 ? select.options[select.selectedIndex] : null;
+    const text = opt ? opt.textContent : '';
+    if (rec.valueEl.textContent !== text) rec.valueEl.textContent = text;
+    if (text) rec.valueEl.title = text; else rec.valueEl.removeAttribute('title');
+    const disabled = !!select.disabled;
+    rec.wrap.classList.toggle('is-disabled', disabled);
+    rec.wrap.setAttribute('aria-disabled', disabled ? 'true' : 'false');
+    rec.wrap.tabIndex = disabled ? -1 : 0;
+    if (disabled && csState.select === select) csClose(false);
+  }
+
+  function csSetActive(idx, scroll) {
+    const st = csState;
+    const opts = st.optionEls;
+    if (!st.menu || idx < 0 || idx >= opts.length || idx === st.active) return;
+    if (st.active >= 0 && opts[st.active]) opts[st.active].classList.remove('is-active');
+    st.active = idx;
+    const el = opts[idx];
+    if (!el) return;
+    el.classList.add('is-active');
+    if (st.wrap) st.wrap.setAttribute('aria-activedescendant', el.id);
+    if (scroll) {
+      const mr = st.menu.getBoundingClientRect();
+      const or = el.getBoundingClientRect();
+      if (or.top < mr.top) st.menu.scrollTop -= (mr.top - or.top) + 4;
+      else if (or.bottom > mr.bottom) st.menu.scrollTop += (or.bottom - mr.bottom) + 4;
+    }
+  }
+
+  function csMove(delta) {
+    const st = csState;
+    const opts = st.optionEls;
+    const n = opts.length;
+    if (!n) return;
+    if (st.active < 0) {
+      for (let i = 0; i < n; i++) {
+        const idx = delta >= 0 ? i : n - 1 - i;
+        if (!opts[idx].disabled) { csSetActive(idx, true); return; }
+      }
+      return;
+    }
+    let i = st.active;
+    for (let k = 0; k < n; k++) {
+      i = (i + delta + n) % n;
+      if (!opts[i].disabled) { csSetActive(i, true); return; }
+    }
+  }
+
+  function csEdge(last) {
+    const opts = csState.optionEls;
+    const n = opts.length;
+    for (let k = 0; k < n; k++) {
+      const idx = last ? n - 1 - k : k;
+      if (!opts[idx].disabled) { csSetActive(idx, true); return; }
+    }
+  }
+
+  function csChoose(index, restoreFocus) {
+    const select = csState.select;
+    if (!select || !csState.menu) return;
+    const opt = select.options[index];
+    if (!opt || opt.disabled) return;
+    const prevIndex = select.selectedIndex;
+    const prevValue = select.value;
+    csClose(false);
+    try { select.selectedIndex = index; } catch (_) { return; }
+    csSync(select);
+    if (prevIndex !== index || select.value !== prevValue) {
+      try { select.dispatchEvent(new Event('change', { bubbles: true })); } catch (_) {}
+    }
+    if (restoreFocus) {
+      const rec = csRecords.get(select);
+      if (rec && rec.wrap && rec.wrap.isConnected) {
+        try { rec.wrap.focus({ preventScroll: true }); } catch (_) {}
+      }
+    }
+  }
+
+  function csOpen(select, wrap) {
+    if (!select || select.disabled) return;
+    csClose(false);
+    const opts = Array.from(select.options);
+    const menu = document.createElement('div');
+    menu.className = 'cs-menu';
+    menu.id = 'cs-menu-' + (++csUid);
+    menu.setAttribute('role', 'listbox');
+    if (wrap.closest('.dt-panel')) menu.dataset.csInDt = '1';
+    const label = wrap.getAttribute('aria-label');
+    if (label) menu.setAttribute('aria-label', label);
+    const optionEls = [];
+    opts.forEach((opt, idx) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cs-option';
+      b.id = menu.id + '-opt-' + idx;
+      b.setAttribute('role', 'option');
+      b.setAttribute('aria-selected', idx === select.selectedIndex ? 'true' : 'false');
+      if (opt.disabled) { b.disabled = true; b.setAttribute('aria-disabled', 'true'); }
+      const text = opt.textContent || '';
+      b.textContent = text;
+      b.title = text;
+      b.addEventListener('mousedown', (ev) => ev.preventDefault());
+      b.addEventListener('mouseenter', () => { if (!b.disabled) { const i = optionEls.indexOf(b); if (i >= 0) csSetActive(i, false); } });
+      b.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); csChoose(idx, true); });
+      optionEls.push(b);
+      menu.appendChild(b);
+    });
+    if (!opts.length) {
+      const empty = document.createElement('div');
+      empty.className = 'cs-empty';
+      empty.textContent = '暂无可选项';
+      menu.appendChild(empty);
+    }
+    document.body.appendChild(menu);
+    csState.select = select;
+    csState.wrap = wrap;
+    csState.menu = menu;
+    csState.optionEls = optionEls;
+    csState.active = -1;
+    wrap.setAttribute('aria-expanded', 'true');
+    wrap.setAttribute('aria-controls', menu.id);
+    wrap.removeAttribute('aria-activedescendant');
+
+    // 定位：优先向下展开，底部空间不足且上方更大时向上展开
+    const rect = wrap.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    const maxW = Math.max(rect.width, Math.min(vw - 16, 360));
+    menu.style.minWidth = Math.round(rect.width) + 'px';
+    menu.style.maxWidth = Math.round(maxW) + 'px';
+    const mw = menu.getBoundingClientRect().width;
+    let left = rect.left;
+    if (left + mw > vw - 8) left = vw - 8 - mw;
+    if (left < 8) left = 8;
+    menu.style.left = Math.round(left) + 'px';
+
+    const below = vh - rect.bottom - 8;
+    const above = rect.top - 8;
+    const naturalH = menu.getBoundingClientRect().height;
+    let top;
+    if (naturalH > below && above > below) {
+      const maxH = Math.max(96, Math.min(above, vh - 16));
+      menu.style.maxHeight = Math.floor(maxH) + 'px';
+      const mh = menu.getBoundingClientRect().height;
+      top = Math.max(8, Math.min(rect.top - 4 - mh, vh - 8 - mh));
+    } else {
+      const maxH = Math.max(96, Math.min(below, vh - 16));
+      menu.style.maxHeight = Math.floor(maxH) + 'px';
+      const mh = menu.getBoundingClientRect().height;
+      top = Math.max(8, Math.min(rect.bottom + 4, vh - 8 - mh));
+    }
+    menu.style.top = Math.round(top) + 'px';
+
+    let active = select.selectedIndex;
+    if (active < 0 || active >= optionEls.length || optionEls[active].disabled) {
+      active = optionEls.findIndex((el) => !el.disabled);
+    }
+    if (active >= 0) csSetActive(active, true);
+  }
+
+  function csOnPointerDown(e) {
+    const st = csState;
+    if (!st.menu) return;
+    const t = e.target;
+    if (t && st.menu.contains(t)) return;
+    if (t && st.wrap && st.wrap.contains(t)) return;
+    csClose(false);
+  }
+  function csOnScroll(e) {
+    const st = csState;
+    if (!st.menu) return;
+    const t = e.target;
+    if (t && t.nodeType && t.isConnected && (t === st.menu || st.menu.contains(t))) return;
+    csClose(false);
+  }
+  function csOnKey(e) {
+    if (!csState.menu) return;
+    const k = e.key;
+    if (k === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); csMove(1); }
+    else if (k === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); csMove(-1); }
+    else if (k === 'Home') { e.preventDefault(); e.stopPropagation(); csEdge(false); }
+    else if (k === 'End') { e.preventDefault(); e.stopPropagation(); csEdge(true); }
+    else if (k === 'Enter' || k === ' ') {
+      e.preventDefault(); e.stopPropagation();
+      if (csState.active >= 0) csChoose(csState.active, true);
+    } else if (k === 'Escape') {
+      e.preventDefault(); e.stopImmediatePropagation(); csClose(true);
+    } else if (k === 'Tab') {
+      csClose(false);
+    }
+  }
+  document.addEventListener(window.PointerEvent ? 'pointerdown' : 'mousedown', csOnPointerDown, true);
+  document.addEventListener('scroll', csOnScroll, true);
+  window.addEventListener('resize', () => csClose(false), true);
+  document.addEventListener('keydown', csOnKey, true);
+
+  function enhanceSelect(select) {
+    if (!select || select.dataset.csReady === '1' || select.closest('.cs-menu')) return;
+    if (!select.parentNode) return;
+    select.dataset.csReady = '1';
+    const wrap = document.createElement('div');
+    wrap.className = 'cs ' + select.className;
+    wrap.setAttribute('role', 'combobox');
+    wrap.setAttribute('aria-haspopup', 'listbox');
+    wrap.setAttribute('aria-expanded', 'false');
+    wrap.tabIndex = 0;
+    const aria = select.getAttribute('aria-label');
+    if (aria) wrap.setAttribute('aria-label', aria);
+    if (select.title) wrap.title = select.title;
+    const valueEl = document.createElement('span');
+    valueEl.className = 'cs-value';
+    const arrowEl = document.createElement('span');
+    arrowEl.className = 'cs-arrow';
+    arrowEl.setAttribute('aria-hidden', 'true');
+    arrowEl.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+    select.parentNode.insertBefore(wrap, select);
+    wrap.appendChild(valueEl);
+    wrap.appendChild(arrowEl);
+    wrap.appendChild(select);
+    select.classList.add('cs-native');
+    select.setAttribute('aria-hidden', 'true');
+    select.tabIndex = -1;
+    csRecords.set(select, { wrap, valueEl, select });
+    // 拦截实例上的 value 赋值，让代码设置筛选项时同步更新显示文本
+    try {
+      const proto = window.HTMLSelectElement && HTMLSelectElement.prototype;
+      const desc = proto ? Object.getOwnPropertyDescriptor(proto, 'value') : null;
+      if (desc && desc.get && desc.set) {
+        Object.defineProperty(select, 'value', {
+          configurable: true,
+          enumerable: false,
+          get() { return desc.get.call(this); },
+          set(v) { desc.set.call(this, v); csSync(select); },
+        });
+      }
+    } catch (_) {}
+    select.addEventListener('change', () => csSync(select));
+    wrap.addEventListener('click', (e) => {
+      if (select.disabled) return;
+      e.preventDefault();
+      if (csState.wrap === wrap) csClose(false);
+      else { csSync(select); csOpen(select, wrap); }
+    });
+    wrap.addEventListener('keydown', (e) => {
+      if (select.disabled || csState.menu) return;
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        csSync(select);
+        csOpen(select, wrap);
+        if (e.key === 'ArrowDown') csMove(1);
+        else if (e.key === 'ArrowUp') csMove(-1);
+      }
+    });
+    csSync(select);
+  }
+
+  function enhanceSelects(root) {
+    const scope = root || document;
+    if (scope.nodeType === 1 && scope.matches && scope.matches('select.select')) enhanceSelect(scope);
+    if (scope.querySelectorAll) scope.querySelectorAll('select.select').forEach((s) => enhanceSelect(s));
+  }
+
+  let csObserver = null;
+  function initSelects() {
+    enhanceSelects(document);
+    if (csObserver || typeof MutationObserver !== 'function') return;
+    const host = document.body || document.documentElement;
+    if (!host) return;
+    csObserver = new MutationObserver((muts) => {
+      if (csState.menu && (!csState.wrap || !csState.wrap.isConnected)) csClose(false);
+      for (let i = 0; i < muts.length; i++) {
+        const added = muts[i].addedNodes || [];
+        for (let j = 0; j < added.length; j++) {
+          const n = added[j];
+          if (!n || n.nodeType !== 1) continue;
+          if (n.matches && n.matches('select.select')) enhanceSelect(n);
+          else if (n.querySelectorAll) n.querySelectorAll('select.select').forEach((s) => enhanceSelect(s));
+        }
+      }
+    });
+    csObserver.observe(host, { childList: true, subtree: true });
+  }
+
+  // ---------- 自定义日期时间选择 ----------
+  // 原生 datetime-local 在部分浏览器可选到 275760 年，这里改为只读输入框 + 限定年份的日历面板
+  const DT_WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+  const dtStates = new WeakMap();
+  let dtActive = null;
+
+  function dateTimeField(opts = {}) {
+    const b = datetimeInputBounds();
+    const value = validDateTimeInput(opts.value) ? String(opts.value || '') : '';
+    return `<div class="dt-field" data-dt-field>
+      <input class="input dt-input"${opts.id ? ` id="${esc(opts.id)}"` : ''}${opts.name ? ` name="${esc(opts.name)}"` : ''} type="text" value="${esc(value)}" placeholder="${esc(opts.placeholder || '点击选择日期和时间')}" readonly autocomplete="off" inputmode="none" data-dt-input data-dt-min="${b.min}" data-dt-max="${b.max}"${opts.disabled ? ' disabled' : ''}>
+      <span class="dt-cal" aria-hidden="true">${icon('calendar', 15)}</span>
+      <div class="dt-panel" hidden></div>
+    </div>`;
+  }
+
+  function dtParts(v) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(String(v || ''));
+    if (!m) return null;
+    const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]), h = Number(m[4]), mi = Number(m[5]);
+    if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59) return null;
+    const dt = new Date(y, mo - 1, d, h, mi);
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+    return { y, mo, d, h, mi };
+  }
+  function dtString(y, mo, d, h, mi) {
+    return `${y}-${pad2(mo)}-${pad2(d)}T${pad2(h)}:${pad2(mi)}`;
+  }
+  function dtYears() {
+    const b = datetimeInputBounds();
+    return { minY: Number(b.min.slice(0, 4)), maxY: Number(b.max.slice(0, 4)), minMs: b.minMs, maxMs: b.maxMs };
+  }
+  function dtState(input) {
+    let st = dtStates.get(input);
+    if (st) return st;
+    const wrap = input.closest('[data-dt-field]');
+    const panel = wrap ? wrap.querySelector('.dt-panel') : null;
+    if (!wrap || !panel) return null;
+    st = { input, wrap, panel, viewY: 0, viewM: 0, hour: 0, minute: 0 };
+    dtStates.set(input, st);
+    panel.addEventListener('click', onDtPanelClick);
+    panel.addEventListener('change', onDtPanelChange);
+    return st;
+  }
+  function dtSetValue(st, value) {
+    st.input.value = value || '';
+    st.input.dispatchEvent(new Event('input', { bubbles: true }));
+    st.input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function dtClose(blur) {
+    if (!dtActive) return;
+    const st = dtActive;
+    dtActive = null;
+    st.panel.hidden = true;
+    st.input.classList.remove('dt-open');
+    if (blur) { try { st.input.blur(); } catch (_) {} }
+  }
+  function dtOpen(input) {
+    if (input.disabled) return;
+    if (dtActive && dtActive.input === input) return;
+    dtClose(false);
+    const st = dtState(input);
+    if (!st) return;
+    const now = new Date();
+    const p = dtParts(input.value) || { y: now.getFullYear(), mo: now.getMonth() + 1, h: now.getHours(), mi: now.getMinutes() };
+    st.viewY = p.y; st.viewM = p.mo; st.hour = p.h; st.minute = p.mi;
+    dtActive = st;
+    dtRender(st);
+    const rect = st.input.getBoundingClientRect();
+    st.panel.classList.toggle('is-above', window.innerHeight - rect.bottom < 340 && rect.top > 340);
+    st.panel.hidden = false;
+    st.input.classList.add('dt-open');
+  }
+  function dtRender(st) {
+    const yr = dtYears();
+    const sel = dtParts(st.input.value);
+    const now = new Date();
+    let yearOpts = '', monthOpts = '', hourOpts = '', minuteOpts = '';
+    for (let y = yr.minY; y <= yr.maxY; y++) yearOpts += `<option value="${y}"${y === st.viewY ? ' selected' : ''}>${y}</option>`;
+    for (let m = 1; m <= 12; m++) monthOpts += `<option value="${m}"${m === st.viewM ? ' selected' : ''}>${pad2(m)}</option>`;
+    for (let h = 0; h < 24; h++) hourOpts += `<option value="${h}"${h === st.hour ? ' selected' : ''}>${pad2(h)}</option>`;
+    for (let m = 0; m < 60; m++) minuteOpts += `<option value="${m}"${m === st.minute ? ' selected' : ''}>${pad2(m)}</option>`;
+    const lead = new Date(st.viewY, st.viewM - 1, 1).getDay();
+    const days = new Date(st.viewY, st.viewM, 0).getDate();
+    let cells = '';
+    for (let i = 0; i < lead; i++) cells += '<span class="dt-day is-blank"></span>';
+    for (let d = 1; d <= days; d++) {
+      const t = new Date(st.viewY, st.viewM - 1, d).getTime();
+      const off = t < yr.minMs || t > yr.maxMs;
+      const picked = sel && sel.y === st.viewY && sel.mo === st.viewM && sel.d === d;
+      const today = now.getFullYear() === st.viewY && now.getMonth() + 1 === st.viewM && now.getDate() === d;
+      cells += `<button type="button" class="dt-day${picked ? ' is-picked' : ''}${today ? ' is-today' : ''}" data-dt-day="${d}"${off ? ' disabled' : ''}>${d}</button>`;
+    }
+    const canPrev = st.viewY > yr.minY || (st.viewY === yr.minY && st.viewM > 1);
+    const canNext = st.viewY < yr.maxY || (st.viewY === yr.maxY && st.viewM < 12);
+    st.panel.innerHTML = `
+      <div class="dt-bar">
+        <button type="button" class="dt-nav" data-dt-act="prev"${canPrev ? '' : ' disabled'}>上月</button>
+        <span class="dt-selects"><select class="select dt-sel" data-dt-part="year" aria-label="年份">${yearOpts}</select><span>年</span><select class="select dt-sel" data-dt-part="month" aria-label="月份">${monthOpts}</select><span>月</span></span>
+        <button type="button" class="dt-nav" data-dt-act="next"${canNext ? '' : ' disabled'}>下月</button>
+      </div>
+      <div class="dt-week">${DT_WEEK.map((w) => `<span>${w}</span>`).join('')}</div>
+      <div class="dt-grid">${cells}</div>
+      <div class="dt-time">
+        <span class="dt-time-label">时间</span>
+        <select class="select dt-sel" data-dt-part="hour" aria-label="小时">${hourOpts}</select><span>:</span><select class="select dt-sel" data-dt-part="minute" aria-label="分钟">${minuteOpts}</select>
+        <button type="button" class="dt-now" data-dt-act="now">现在</button>
+      </div>
+      <div class="dt-foot">
+        <span class="dt-range">可选 ${yr.minY}–${yr.maxY} 年</span>
+        <button type="button" class="btn btn-ghost btn-sm" data-dt-act="clear">清空</button>
+        <button type="button" class="btn btn-primary btn-sm" data-dt-act="done">完成</button>
+      </div>`;
+    enhanceSelects(st.panel);
+  }
+  function onDtPanelClick(e) {
+    const st = dtActive;
+    if (!st || !st.panel.contains(e.target)) return;
+    const dayBtn = e.target.closest('[data-dt-day]');
+    if (dayBtn && !dayBtn.disabled) {
+      dtSetValue(st, dtString(st.viewY, st.viewM, Number(dayBtn.dataset.dtDay), st.hour, st.minute));
+      dtRender(st);
+      return;
+    }
+    const act = e.target.closest('[data-dt-act]');
+    if (!act || act.disabled) return;
+    const a = act.dataset.dtAct;
+    if (a === 'prev' || a === 'next') {
+      const yr = dtYears();
+      let y = st.viewY, m = st.viewM + (a === 'next' ? 1 : -1);
+      if (m < 1) { m = 12; y -= 1; }
+      if (m > 12) { m = 1; y += 1; }
+      if (y < yr.minY || y > yr.maxY) return;
+      st.viewY = y; st.viewM = m;
+      dtRender(st);
+    } else if (a === 'now') {
+      const yr = dtYears();
+      const d = new Date(Math.min(Math.max(Date.now(), yr.minMs), yr.maxMs));
+      dtSetValue(st, dtString(d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()));
+      dtClose(true);
+    } else if (a === 'clear') {
+      dtSetValue(st, '');
+      dtClose(true);
+    } else if (a === 'done') {
+      dtClose(true);
+    }
+  }
+  function onDtPanelChange(e) {
+    const st = dtActive;
+    const part = e.target && e.target.dataset ? e.target.dataset.dtPart : '';
+    if (!st || !part) return;
+    const yr = dtYears();
+    const v = Number(e.target.value);
+    if (part === 'year') st.viewY = Math.min(Math.max(v, yr.minY), yr.maxY);
+    else if (part === 'month') st.viewM = Math.min(Math.max(v, 1), 12);
+    else if (part === 'hour') st.hour = Math.min(Math.max(v, 0), 23);
+    else if (part === 'minute') st.minute = Math.min(Math.max(v, 0), 59);
+    else return;
+    if (part === 'year' || part === 'month') dtRender(st);
+    else {
+      const cur = dtParts(st.input.value);
+      if (cur) dtSetValue(st, dtString(cur.y, cur.mo, cur.d, st.hour, st.minute));
+    }
+  }
+  document.addEventListener('focusin', (e) => {
+    const t = e.target;
+    if (t && t.matches && t.matches('input[data-dt-input]')) dtOpen(t);
+  });
+  // 部分环境（含自动化点击）不会派发 focusin，click 兜底保证点输入框或标签都能打开
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    const input = t.closest('input[data-dt-input]');
+    if (input) { dtOpen(input); return; }
+    const label = t.closest('label[for]');
+    if (label) {
+      const target = document.getElementById(label.getAttribute('for'));
+      if (target && target.matches && target.matches('input[data-dt-input]')) dtOpen(target);
+    }
+  });
+  document.addEventListener('mousedown', (e) => {
+    if (!dtActive) return;
+    const t = e.target;
+    if (dtActive.wrap.contains(t)) return;
+    if (t && t.closest && t.closest('.cs-menu[data-cs-in-dt="1"]')) return;
+    dtClose(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && dtActive) { e.stopImmediatePropagation(); dtClose(true); }
+  });
+
   function countdownParts(ms) {
     const left = Math.max(0, Math.floor(ms / 1000));
     return {
@@ -711,6 +1230,18 @@
   function statusBadge(status) {
     return `<span class="badge ${STATUS_BADGES[status] || 'badge-muted'}">${esc(STATUS_LABELS[status] || status)}</span>`;
   }
+
+  // 活动实际展示状态：倒计时已开奖优先，其次结合状态与开始/结束时间，避免过期活动仍显示“进行中”
+  function eventState(ev) {
+    if (!ev) return { key: 'draft', label: STATUS_LABELS.draft, badge: STATUS_BADGES.draft };
+    if (ev.type === 'countdown' && ev.countdown_settled) return { key: 'settled', label: '已开奖', badge: 'badge-ok' };
+    if (ev.status === 'ended') return { key: 'ended', label: STATUS_LABELS.ended, badge: STATUS_BADGES.ended };
+    if (ev.status === 'draft') return { key: 'draft', label: STATUS_LABELS.draft, badge: STATUS_BADGES.draft };
+    const now = Date.now();
+    if (ev.start_at && now < new Date(ev.start_at).getTime()) return { key: 'upcoming', label: '未开始', badge: 'badge-info' };
+    if (ev.end_at && now >= new Date(ev.end_at).getTime()) return { key: 'ended', label: STATUS_LABELS.ended, badge: STATUS_BADGES.ended };
+    return { key: 'running', label: STATUS_LABELS.running, badge: STATUS_BADGES.running };
+  }
   function setBusy(btn, busy, busyText) {
     if (!btn) return;
     if (busy) {
@@ -732,13 +1263,17 @@
     assetUrl, hasPrizeImage, prizeMarkup, prizeIconInfo, prizeIconId,
     icon, hydrateIcons, typeIcon, prizeGlyph, prizeBadge,
     esc, qs, qsa, el, debounce, pad2,
-    fmtDateTime, fmtShort, fmtTime, fmtDate, toLocalInput, fromLocalInput,
+    fmtDateTime, fmtShort, fmtTime, fmtDate, toLocalInput, fromLocalInput, datetimeInputBounds, validDateTimeInput, dateTimeField,
     countdownParts, fmtCountdown, fmtCountdownLong,
     getToken, saveToken, clearToken,
     api, download, copyText, copyWithToast, toast,
-    openModal, confirmDialog, alertDialog, qrSvg, confetti, switchEl, statusBadge, setBusy,
+    openModal, confirmDialog, alertDialog, qrSvg, confetti, switchEl, statusBadge, eventState, setBusy, enhanceSelects,
   };
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => hydrateIcons(document));
-  else hydrateIcons(document);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => { hydrateIcons(document); initSelects(); });
+  } else {
+    hydrateIcons(document);
+    initSelects();
+  }
 })();

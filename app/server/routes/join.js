@@ -26,11 +26,11 @@ function publicError(status, message) {
 }
 
 function register(router, { db, cfg }) {
-  // 默认值按 500 人同出口 IP（会场 Wi-Fi / 同一 NAT）同时参与预留余量，可通过 NIU_* 调整：
-  //   NIU_SMS_IP_LIMIT：同一 IP 每 10 分钟获取验证码次数（默认 600）
-  //   NIU_JOIN_IP_LIMIT：同一 IP 每 10 分钟加入请求次数（默认 1500）
-  const smsLimiter = new RateLimiter(envPositiveInt('NIU_SMS_IP_LIMIT', 600), 10 * 60 * 1000);
-  const joinLimiter = new RateLimiter(envPositiveInt('NIU_JOIN_IP_LIMIT', 1500), 10 * 60 * 1000);
+  // 按 1000 人同出口 IP（会场 Wi-Fi / 同一 NAT）同时参与预留余量，可通过 NIU_* 调整：
+  //   NIU_SMS_IP_LIMIT：同一 IP 每 10 分钟获取验证码次数（默认 2000）
+  //   NIU_JOIN_IP_LIMIT：同一 IP 每 10 分钟加入请求次数（默认 4000）
+  const smsLimiter = new RateLimiter(envPositiveInt('NIU_SMS_IP_LIMIT', 2000), 10 * 60 * 1000);
+  const joinLimiter = new RateLimiter(envPositiveInt('NIU_JOIN_IP_LIMIT', 4000), 10 * 60 * 1000);
 
   function mustEvent(code) {
     const ev = services.getEventByCode(db, code);

@@ -41,13 +41,10 @@ else
     echo "  INFO: 数据库不存在，首次启动时将自动初始化" >> "$LOG"
 fi
 
-# 检查上传目录与系统证书目录
+# 检查上传目录
 if [ -d "${DATA_DIR}/uploads/prizes" ]; then
     FILES="$(find "${DATA_DIR}/uploads/prizes" -type f 2>/dev/null | wc -l)"
     echo "  奖品图片保留: ${DATA_DIR}/uploads/prizes (${FILES} 个文件)" >> "$LOG"
-fi
-if [ -d "${DATA_DIR}/certs" ]; then
-    echo "  证书目录保留: ${DATA_DIR}/certs" >> "$LOG"
 fi
 
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] upgrade_callback done" >> "$LOG"

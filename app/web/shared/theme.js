@@ -18,7 +18,7 @@
     { value: '#7c3aed', name: '紫藤' },
     { value: '#b45309', name: '琥珀' },
     { value: '#be185d', name: '莓红' },
-    { value: '', name: '跟随活动' },
+    { value: '', name: '不覆盖' },
   ];
 
   var STATIC_BASE = '/static';
@@ -134,9 +134,6 @@
     var deep = dark
       ? hslToHex(hue, satText, clamp(Math.max(brandL, 0.72) + 0.06, 0.74, 0.88))
       : hslToHex(hue, satText, clamp(Math.min(brandL, 0.42) - 0.10, 0.20, 0.38));
-    var strong = dark
-      ? hslToHex(hue, satText, clamp(Math.min(brandL, 0.40) - 0.06, 0.22, 0.38))
-      : deep;
     var softBase = dark ? '#171c25' : '#ffffff';
     var soft = mixHex(brand, softBase, dark ? 0.16 : 0.10);
     var soft2 = mixHex(brand, softBase, dark ? 0.24 : 0.17);
@@ -164,14 +161,6 @@
       '  --focus-ring: ' + focus + ';',
       '  --focus-halo: ' + halo + ';',
       '  --selection-bg: ' + selection + ';',
-      '}',
-      'html[data-accent] body[data-theme] {',
-      '  --theme: ' + brand + ';',
-      '  --theme-strong: ' + strong + ';',
-      '  --theme-deep: ' + deep + ';',
-      '  --theme-soft: ' + soft + ';',
-      '  --theme-glow: ' + halo + ';',
-      '  --theme-ink: ' + ink + ';',
       '}',
     ].join('\n');
   }
@@ -388,7 +377,7 @@
       '</section>' +
       '<section class="theme-block">' +
         '<div class="theme-block-title">强调色</div>' +
-        '<p class="theme-hint">用于按钮、链接与选中状态；默认靛蓝，选「跟随活动」则不覆盖活动主题色，恢复默认即回到靛蓝。</p>' +
+        '<p class="theme-hint">用于后台界面的按钮、链接与选中状态；活动页的配色由活动自己的「主题配色」决定，不受这里影响。默认靛蓝，选「不覆盖」则回到基础配色。</p>' +
         '<div class="theme-swatches" role="radiogroup" aria-label="强调色预设">' + swatches + '</div>' +
         '<div class="theme-color-row">' +
           '<label class="theme-color-label" for="theme-color-input">自定义颜色</label>' +
@@ -425,7 +414,7 @@
         btn.setAttribute('aria-checked', on ? 'true' : 'false');
       });
       if (accent) colorInput.value = accent;
-      colorCode.textContent = accent ? accent.toUpperCase() : '跟随活动';
+      colorCode.textContent = accent ? accent.toUpperCase() : '不覆盖';
       resetBtn.disabled = accent === DEFAULT_ACCENT;
     }
 

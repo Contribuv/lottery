@@ -19,8 +19,8 @@
         <span class="brand-name">抽奖活动</span>
         <span class="brand-sub">活动后台</span>
       </a>
-      <h1>登录活动后台</h1>
-      <p class="hint auth-desc">登录后可创建抽奖活动、配置奖品与参与方式、导入参与名单并处理中奖发放。</p>
+      <h1 id="auth-title">登录活动后台</h1>
+      <p class="hint auth-desc" id="auth-desc">登录后可创建抽奖活动、配置奖品与参与方式、导入参与名单并处理中奖发放。</p>
       <div class="form-error" id="login-error" hidden></div>
       <form id="login-form" novalidate autocomplete="on">
         <div class="field">
@@ -33,10 +33,47 @@
         </div>
         <button class="btn btn-primary btn-lg btn-block" type="submit" id="login-submit">登录</button>
       </form>
+      <form id="register-form" novalidate autocomplete="on" hidden>
+        <div class="field">
+          <label class="label" for="reg-username">登录账号<span class="req">*</span></label>
+          <input class="input" id="reg-username" maxlength="32" placeholder="3-32 位字母、数字或 _ . @ -" autocomplete="username" autocapitalize="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label class="label" for="reg-display-name">用户名称</label>
+          <input class="input" id="reg-display-name" maxlength="30" placeholder="选填，默认与登录账号相同">
+        </div>
+        <div class="field">
+          <label class="label" for="reg-phone">手机号<span class="req">*</span></label>
+          <input class="input" id="reg-phone" maxlength="11" inputmode="numeric" placeholder="11 位手机号，用于身份核验" autocomplete="tel">
+        </div>
+        <div class="field" id="reg-sms-field" hidden>
+          <label class="label" for="reg-code">短信验证码<span class="req">*</span></label>
+          <div class="auth-verify-row">
+            <input class="input" id="reg-code" maxlength="6" inputmode="numeric" placeholder="6 位验证码" autocomplete="one-time-code">
+            <button class="btn btn-soft" type="button" id="btn-reg-sms">获取验证码</button>
+          </div>
+          <div class="hint" id="reg-sms-hint"></div>
+        </div>
+        <div class="field" id="reg-invite-field" hidden>
+          <label class="label" for="reg-invite-code">管理员邀请码<span class="req">*</span></label>
+          <input class="input mono" id="reg-invite-code" maxlength="32" placeholder="请向总后台管理员索取" autocomplete="off" spellcheck="false">
+          <div class="hint">未配置阿里云短信服务时，需填写管理员在总后台「系统设置」中生成的邀请码。</div>
+        </div>
+        <div class="field">
+          <label class="label" for="reg-password">登录密码<span class="req">*</span></label>
+          <input class="input" id="reg-password" type="password" maxlength="128" placeholder="8-128 位，需同时包含字母和数字" autocomplete="new-password">
+        </div>
+        <div class="field">
+          <label class="label" for="reg-password2">确认密码<span class="req">*</span></label>
+          <input class="input" id="reg-password2" type="password" maxlength="128" placeholder="请再次输入登录密码" autocomplete="new-password">
+        </div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit" id="reg-submit">注册并进入活动后台</button>
+      </form>
       <div class="auth-foot">
-        <span>还没有账号？请联系总后台管理员创建。</span>
+        <span id="auth-switch-text">还没有账号？请联系总后台管理员创建。</span>
         <span class="auth-foot-links">
           <button class="auth-theme-link" type="button" data-theme-trigger title="外观设置">外观设置</button>
+          <button class="auth-theme-link" type="button" id="btn-auth-switch" hidden></button>
           <a href="/">返回首页</a>
         </span>
       </div>
@@ -45,13 +82,14 @@
 
   <!-- 后台主体 -->
   <div id="app-view" class="ms-shell" hidden>
-    <aside class="ms-side">
+    <aside class="ms-side" id="ms-side">
       <a class="brand ms-brand" href="#/">
         <span class="ms-brand-text">
           <span class="brand-name">抽奖活动</span>
           <span class="brand-sub">活动后台</span>
         </span>
       </a>
+      <button class="ms-nav-close" type="button" id="btn-nav-close" aria-label="关闭导航" title="关闭导航"><span class="ico" data-icon="close"></span></button>
       <nav class="ms-nav" aria-label="活动后台导航">
         <a href="#/" data-nav="overview"><span class="ico nav-ico" data-icon="overview"></span><span>工作台</span></a>
         <a href="#/events" data-nav="events"><span class="ico nav-ico" data-icon="calendar"></span><span>我的活动</span></a>
@@ -71,10 +109,14 @@
         </div>
       </div>
     </aside>
+    <div class="ms-nav-scrim" id="ms-nav-scrim" aria-hidden="true"></div>
 
     <div class="ms-main">
       <header class="ms-topbar">
-        <div class="ms-topbar-title" id="page-title">工作台</div>
+        <div class="ms-topbar-left">
+          <button class="btn btn-ghost btn-icon ms-nav-toggle" type="button" id="btn-nav-toggle" aria-label="打开导航" aria-controls="ms-side" aria-expanded="false" title="打开导航"><span class="ico" data-icon="menu"></span></button>
+          <div class="ms-topbar-title" id="page-title">工作台</div>
+        </div>
         <div class="ms-topbar-right">
           <button class="btn btn-ghost btn-sm ms-topbar-btn" type="button" data-theme-trigger title="外观设置" aria-label="外观设置">
             <span class="ico" data-icon="palette"></span><span class="btn-label">外观</span>

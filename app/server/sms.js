@@ -9,8 +9,8 @@ const { getConfig } = require('./db');
 
 const SMS_COOLDOWN_MS = 60 * 1000;
 const SMS_DAILY_LIMIT = 10;
-// 同 IP 每小时验证码上限：默认按 500 人同出口 IP 同时参与预留余量，可通过 NIU_SMS_IP_HOURLY_LIMIT 调整
-const SMS_IP_HOURLY_LIMIT = envPositiveInt('NIU_SMS_IP_HOURLY_LIMIT', 600);
+// 同 IP 每小时验证码上限：默认按 1000 人同出口 IP 同时参与预留余量，可通过 NIU_SMS_IP_HOURLY_LIMIT 调整
+const SMS_IP_HOURLY_LIMIT = envPositiveInt('NIU_SMS_IP_HOURLY_LIMIT', 2000);
 const CODE_TTL_MS = 5 * 60 * 1000;
 const CODE_MAX_ATTEMPTS = 5;
 
@@ -117,14 +117,17 @@ function logSms(db, phone, eventId, purpose, ok, message) {
 }
 
 // 发送验证码：限流 + 入库 + 调用短信通道
-async function issueSmsCode({ db, cfg, event, phone, ip, purpose }) {
+async function issueSmsCode({ db, cfg, event, phone, ip, purpose, codeHash, table = 'sms_codes' }) {
   const conf = getConfig(db, cfg);
   const sms = conf.sms;
   const now = Date.now();
   const nowIsoStr = new Date(now).toISOString();
+  const eventId = event ? Number(event.id) || 0 : 0;
+  const scope = table === 'registration_codes' ? 'registration' : 'event';
+  const deleteOldSql = `DELETE FROM ${table} WHERE phone = ? AND expires_at <= ? AND consumed = 0`;
 
   // 同手机号 60 秒冷却
-  const last = db.prepare('SELECT created_at FROM sms_codes WHERE event_id = ? AND phone = ? ORDER BY id DESC LIMIT 1').get(event.id, phone);
+  const last = db.prepare(`SELECT created_at FROM ${table} WHERE phone = ? ORDER BY id DESC LIMIT 1`).get(phone);
   if (last) {
     const elapsed = now - new Date(last.created_at).getTime();
     if (elapsed < SMS_COOLDOWN_MS) {
@@ -134,23 +137,31 @@ async function issueSmsCode({ db, cfg, event, phone, ip, purpose }) {
   }
   // 同手机号每日次数
   const dayStart = new Date(now - 24 * 3600 * 1000).toISOString();
-  const dayCount = db.prepare('SELECT COUNT(*) AS c FROM sms_codes WHERE event_id = ? AND phone = ? AND created_at > ?').get(event.id, phone, dayStart).c;
+  const daySql = scope === 'registration'
+    ? `SELECT COUNT(*) AS c FROM ${table} WHERE phone = ? AND created_at > ?`
+    : `SELECT COUNT(*) AS c FROM ${table} WHERE event_id = ? AND phone = ? AND created_at > ?`;
+  const dayCount = (scope === 'registration'
+    ? db.prepare(daySql).get(phone, dayStart)
+    : db.prepare(daySql).get(eventId, phone, dayStart)).c;
   if (Number(dayCount) >= SMS_DAILY_LIMIT) throw new HttpError(429, '该手机号今日获取验证码次数已达上限');
   // 同 IP 每小时次数
   if (ip) {
     const hourStart = new Date(now - 3600 * 1000).toISOString();
-    const ipCount = db.prepare('SELECT COUNT(*) AS c FROM sms_codes WHERE ip = ? AND created_at > ?').get(ip, hourStart).c;
+    const ipCount = db.prepare(`SELECT COUNT(*) AS c FROM ${table} WHERE ip = ? AND created_at > ?`).get(ip, hourStart).c;
     if (Number(ipCount) >= SMS_IP_HOURLY_LIMIT) throw new HttpError(429, '操作过于频繁，请稍后再试');
   }
 
   const code = randomDigits(6);
+  const hash = codeHash || sha256hex(`${eventId}:${phone}:${code}`);
+  const insertSql = `INSERT INTO ${table} (${scope === 'registration' ? '' : 'event_id, '}phone, code_hash, expires_at, created_at, ip) VALUES (${scope === 'registration' ? '' : '?, '}?, ?, ?, ?, ?)`;
+  const insertArgs = scope === 'registration' ? [phone, hash, new Date(now + CODE_TTL_MS).toISOString(), nowIsoStr, ip || ''] : [eventId, phone, hash, new Date(now + CODE_TTL_MS).toISOString(), nowIsoStr, ip || ''];
+
+  try { db.prepare(deleteOldSql).run(phone, nowIsoStr); } catch (_) {}
 
   if (cfg.SMS_DEBUG) {
     // 开发模式：不真正发送，验证码可直接用于调试
-    db.prepare('INSERT INTO sms_codes (event_id, phone, code_hash, expires_at, created_at, ip) VALUES (?, ?, ?, ?, ?, ?)').run(
-      event.id, phone, sha256hex(`${event.id}:${phone}:${code}`), new Date(now + CODE_TTL_MS).toISOString(), nowIsoStr, ip || ''
-    );
-    logSms(db, phone, event.id, purpose || 'code', 1, '[dev] 验证码已生成（调试模式）');
+    db.prepare(insertSql).run(...insertArgs);
+    logSms(db, phone, eventId || null, purpose || 'code', 1, '[dev] 验证码已生成（调试模式）');
     return { ok: true, debug_code: code, expires_in: CODE_TTL_MS / 1000 };
   }
 
@@ -159,9 +170,7 @@ async function issueSmsCode({ db, cfg, event, phone, ip, purpose }) {
   }
 
   // 先占位，防止并发重复发送
-  const ins = db.prepare('INSERT INTO sms_codes (event_id, phone, code_hash, expires_at, created_at, ip) VALUES (?, ?, ?, ?, ?, ?)').run(
-    event.id, phone, sha256hex(`${event.id}:${phone}:${code}`), new Date(now + CODE_TTL_MS).toISOString(), nowIsoStr, ip || ''
-  );
+  const ins = db.prepare(insertSql).run(...insertArgs);
   const rowId = Number(ins.lastInsertRowid);
   try {
     await aliyunSendSms(sms, phone, code);
@@ -175,19 +184,26 @@ async function issueSmsCode({ db, cfg, event, phone, ip, purpose }) {
   }
 }
 
-function verifySmsCode(db, eventId, phone, code) {
+function verifySmsCode(db, eventId, phone, code, opts = {}) {
   const c = String(code || '').trim();
   if (!/^\d{6}$/.test(c)) throw new HttpError(400, '请输入 6 位短信验证码');
-  const row = db.prepare('SELECT * FROM sms_codes WHERE event_id = ? AND phone = ? AND consumed = 0 ORDER BY id DESC LIMIT 1').get(eventId, phone);
+  const table = opts.table || 'sms_codes';
+  const scope = table === 'registration_codes' ? 'registration' : 'event';
+  const evId = Number(eventId) || 0;
+  const lookupSql = scope === 'registration'
+    ? `SELECT * FROM ${table} WHERE phone = ? AND consumed = 0 ORDER BY id DESC LIMIT 1`
+    : `SELECT * FROM ${table} WHERE event_id = ? AND phone = ? AND consumed = 0 ORDER BY id DESC LIMIT 1`;
+  const row = (scope === 'registration' ? db.prepare(lookupSql).get(phone) : db.prepare(lookupSql).get(evId, phone));
   if (!row) throw new HttpError(400, '请先获取短信验证码');
   if (new Date(row.expires_at).getTime() < Date.now()) throw new HttpError(400, '验证码已过期，请重新获取');
   if (Number(row.attempts) >= CODE_MAX_ATTEMPTS) throw new HttpError(429, '验证码错误次数过多，请重新获取');
-  const expected = sha256hex(`${eventId}:${phone}:${c}`);
+  const salt = opts.salt || '';
+  const expected = salt ? sha256hex(`${salt}:${phone}:${c}`) : sha256hex(`${evId}:${phone}:${c}`);
   if (row.code_hash !== expected) {
-    db.prepare('UPDATE sms_codes SET attempts = attempts + 1 WHERE id = ?').run(row.id);
+    db.prepare(`UPDATE ${table} SET attempts = attempts + 1 WHERE id = ?`).run(row.id);
     throw new HttpError(400, '验证码不正确');
   }
-  const r = db.prepare('UPDATE sms_codes SET consumed = 1 WHERE id = ? AND consumed = 0').run(row.id);
+  const r = db.prepare(`UPDATE ${table} SET consumed = 1 WHERE id = ? AND consumed = 0`).run(row.id);
   if (Number(r.changes) !== 1) throw new HttpError(400, '验证码已失效，请重新获取');
   return true;
 }

@@ -1,4 +1,4 @@
-/* 抽奖活动 - 商户后台样式（平台化界面，依赖 shared/base.css） */
+/* 抽奖活动 - 活动后台样式（平台化界面，依赖 shared/base.css） */
 
 body.merchant { background: var(--bg); }
 
@@ -23,6 +23,12 @@ body.merchant { background: var(--bg); }
 .auth-desc { margin-bottom: 18px; font-size: 13px; line-height: 1.65; }
 .auth-card .field:last-of-type { margin-bottom: 18px; }
 .auth-card .btn-block { min-height: 44px; font-size: 15px; }
+.auth-card .auth-foot:last-of-type { margin-top: 16px; }
+.auth-verify-row { display: flex; gap: 8px; align-items: stretch; }
+.auth-verify-row .input { flex: 1 1 auto; min-width: 0; }
+.auth-verify-row .btn { flex: 0 0 auto; white-space: nowrap; }
+.auth-card #register-form .field { margin-bottom: 12px; }
+.auth-card #register-form .btn-block { margin-top: 4px; }
 .auth-foot {
   margin-top: 18px;
   padding-top: 14px;
@@ -148,7 +154,24 @@ body.merchant { background: var(--bg); }
   color: var(--side-avatar-ink);
   font-weight: 600;
   font-size: 13px;
+  overflow: hidden;
 }
+.ms-user-avatar.is-empty svg { width: 17px; height: 17px; opacity: 0.7; }
+.ms-avatar-img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+
+/* 账号设置浮窗里的头像 */
+.account-avatar { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+.account-avatar-preview {
+  width: 58px; height: 58px; flex: 0 0 58px; border-radius: 50%; overflow: hidden;
+  display: grid; place-items: center;
+  background: var(--side-avatar); color: var(--side-avatar-ink);
+  border: 1px solid var(--line-2);
+}
+.account-avatar-preview.is-empty svg { width: 24px; height: 24px; opacity: 0.7; }
+.account-avatar-preview .ms-avatar-img { border-radius: 50%; }
+.account-avatar-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.account-avatar-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.form-divider { height: 1px; background: var(--line); margin: 4px 0 16px; }
 .ms-user-meta { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
 .ms-user-meta b { font-size: 13px; color: var(--side-strong); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ms-user-meta span { font-size: 11.5px; color: var(--side-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -180,6 +203,8 @@ body.merchant { background: var(--bg); }
   background: var(--card);
   border-bottom: 1px solid var(--line);
 }
+.ms-topbar-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; }
+.ms-topbar-left .ms-topbar-title { min-width: 0; flex: 1 1 auto; }
 .ms-topbar-title {
   font-size: 15px;
   font-weight: 600;
@@ -188,6 +213,10 @@ body.merchant { background: var(--bg); }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.ms-nav-toggle,
+.ms-nav-close,
+.ms-nav-scrim { display: none; }
+.ms-nav-toggle .ico { display: inline-flex; align-items: center; justify-content: center; line-height: 0; }
 .ms-topbar-right { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; min-width: 0; }
 /* 顶栏右侧控件统一高度，避免按钮大小不一致 */
 .ms-topbar-right > .btn,
@@ -212,14 +241,13 @@ body.merchant { background: var(--bg); }
 /* ---------- 通用块 ---------- */
 .page-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
   margin-bottom: 18px;
 }
-.page-head h2 { font-size: 20px; font-weight: 600; line-height: 1.35; color: var(--ink); }
-.page-head p { color: var(--muted); font-size: 13px; margin-top: 4px; line-height: 1.55; }
+.page-head p { color: var(--muted); font-size: 13px; margin-top: 0; line-height: 1.55; }
 .page-head .btn + .btn { margin-left: 0; }
 .sec-heading { font-size: 14px; font-weight: 600; margin-bottom: 4px; color: var(--ink); }
 .tab-stack { display: flex; flex-direction: column; gap: 16px; }
@@ -409,7 +437,8 @@ body.merchant { background: var(--bg); }
   font-size: 12.5px;
   color: var(--muted);
 }
-.detail-sub .code-pill { margin-left: 0; }
+.detail-sub .code-pill { margin-left: 0; background: transparent; border-color: transparent; color: var(--brand-deep); padding: 0 4px; font-weight: 700; letter-spacing: 1.5px; font-size: 13px; border-radius: 5px; }
+.detail-sub .code-pill:hover { background: var(--soft-bg); border-color: var(--line); }
 .ms-tabs { margin-bottom: 16px; }
 .ms-tabs .tab { display: inline-flex; align-items: center; gap: 6px; }
 .ms-tabs .tab.active { color: var(--brand-deep); border-bottom-color: var(--brand); }
@@ -694,6 +723,7 @@ button.mini-stat:focus-visible { outline: 2px solid var(--focus-ring); outline-o
 .p-desc { font-size: 13px; color: var(--ink-2); margin-top: 2px; overflow-wrap: anywhere; line-height: 1.5; }
 .p-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); margin-top: 5px; }
 .p-meta b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.p-meta .p-fixed { color: var(--info); }
 .p-actions { display: flex; gap: 6px; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; }
 .p-actions .btn { padding: 4px 10px; font-size: 12px; }
 
@@ -841,52 +871,100 @@ button.mini-stat:focus-visible { outline: 2px solid var(--focus-ring); outline-o
   .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 980px) {
-  .ms-shell { flex-direction: column; }
-  /* 移动端导航：品牌与账号按钮一行，导航独立一行换行展示，避免横向裁切 */
+  .ms-shell { display: block; }
+  /* 移动端改为左侧抽屉导航，顶部只保留菜单按钮与页面标题 */
   .ms-side {
-    width: 100%;
-    flex: 0 0 auto;
-    height: auto;
-    position: static;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 8px;
-    padding: 8px 12px;
-    overflow: visible;
-    border-right: 0;
-    border-bottom: 1px solid var(--side-line);
-    z-index: auto;
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(292px, 85vw);
+    height: 100%;
+    flex: none;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 12px;
+    padding: 14px 12px calc(16px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-right: 1px solid var(--side-line);
+    border-bottom: 0;
+    border-radius: 0 16px 16px 0;
+    box-shadow: var(--shadow-lg);
+    z-index: 60;
+    transform: translateX(-102%);
+    visibility: hidden;
+    transition: transform .28s cubic-bezier(.32,.72,0,1), visibility 0s linear .28s;
   }
-  .ms-brand { padding: 4px 6px; flex: 0 0 auto; }
+  .ms-shell.nav-open .ms-side {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform .28s cubic-bezier(.32,.72,0,1), visibility 0s linear 0s;
+  }
+  .ms-nav-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    top: 10px;
+    right: 8px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--side-ink);
+    cursor: pointer;
+    transition: background-color var(--dur) ease, color var(--dur) ease;
+  }
+  .ms-nav-close:hover { background: var(--side-hover); color: var(--side-strong); }
+  .ms-nav-close:focus-visible { outline: 2px solid var(--side-focus); outline-offset: -2px; }
+  .ms-nav-close .ico { display: inline-flex; line-height: 0; }
+  .ms-nav-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    background: rgba(6, 10, 18, .52);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .26s ease;
+  }
+  .ms-shell.nav-open .ms-nav-scrim { opacity: 1; pointer-events: auto; }
+  .ms-brand { padding: 6px 40px 6px 6px; flex: 0 0 auto; }
   .ms-brand-text { flex-direction: row; align-items: center; gap: 6px; }
   .ms-brand .brand-name { font-size: 14px; }
   .ms-brand .brand-sub { display: none; }
   .ms-nav {
-    order: 3;
-    flex: 1 0 100%;
-    width: 100%;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
+    order: initial;
+    flex: none;
+    width: auto;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 2px;
     min-width: 0;
     overflow: visible;
   }
-  .ms-nav a { padding: 8px 11px; min-height: 38px; font-size: 13.5px; flex: 0 0 auto; }
+  .ms-nav a { padding: 9px 11px; min-height: 42px; font-size: 14px; flex: none; }
   .ms-side-foot {
-    order: 2;
-    margin: 0 0 0 auto;
-    padding: 0;
-    border: 0;
-    flex-direction: row;
-    gap: 0;
-    flex: 0 0 auto;
+    order: initial;
+    margin: auto 0 0;
+    padding: 10px 8px 2px;
+    border-top: 1px solid var(--side-line);
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    flex: none;
   }
-  .ms-user { display: none; }
-  .ms-user-btns { gap: 4px; }
-  .ms-user-btns .btn { padding: 6px 8px; font-size: 12px; height: 36px; min-height: 36px; flex: 0 0 auto; }
+  .ms-user { display: flex; }
+  .ms-user-btns { gap: 6px; }
+  .ms-user-btns .btn { height: 36px; min-height: 36px; padding: 5px 8px; font-size: 12px; flex: 1 1 0; }
   .ms-topbar { padding: 0 16px; height: 52px; gap: 8px; }
+  .ms-topbar-left { gap: 6px; }
+  .ms-nav-toggle { display: inline-flex; width: 36px; height: 36px; min-height: 36px; padding: 0; flex: 0 0 auto; }
   .ms-topbar-right { gap: 6px; }
   .ms-topbar-right > .btn,
   .ms-topbar-right > .btn-icon { height: 36px; min-height: 36px; }
@@ -940,17 +1018,17 @@ button.mini-stat:focus-visible { outline: 2px solid var(--focus-ring); outline-o
   .tbl-prelist th:nth-child(1), .tbl-prelist td:nth-child(1) { min-width: 110px; }
 }
 @media (max-width: 520px) {
-  .ms-side { padding: 8px 10px; }
-  .ms-brand { padding: 4px 4px; }
+  .ms-side { padding: 12px 10px calc(14px + env(safe-area-inset-bottom)); }
+  .ms-brand { padding: 6px 36px 6px 4px; }
   .ms-brand .brand-name { font-size: 13px; }
-  .ms-nav a { padding: 8px 10px; min-height: 38px; font-size: 13px; }
-  .ms-user-btns .btn { padding: 6px 7px; font-size: 11.5px; }
+  .ms-nav a { padding: 8px 10px; min-height: 42px; font-size: 13px; }
+  .ms-nav-toggle { width: 34px; height: 34px; min-height: 34px; }
+  .ms-user-btns .btn { padding: 5px 7px; font-size: 11.5px; }
   .prize-form .icon-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
   .icon-btn { height: 44px; }
   .icon-picked { flex-basis: 100%; text-align: left; }
   .auth-card { padding: 22px 18px 18px; }
   .detail-title { font-size: 18px; }
-  .page-head h2 { font-size: 18px; }
   .ms-topbar { padding: 0 10px; }
   .ms-topbar-right > .btn,
   .ms-topbar-right > .btn-icon { width: 34px; height: 34px; min-height: 34px; padding: 0; flex: 0 0 auto; }

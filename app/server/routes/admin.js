@@ -2,6 +2,7 @@
 
 // 总后台 API（仅通过飞牛统一网关访问，需要 NAS 管理员身份）
 
+const os = require('os');
 const {
   HttpError,
   readJson,
@@ -23,6 +24,32 @@ const { FnosStore } = require('../fnos-certs');
 const { restartScript, triggerRestart } = require('../restart');
 
 const SECRET_MASK = '********';
+
+// 本机可用的局域网 IPv4 地址：优先 192.168 / 10 / 172.16-31 私网地址，跳过虚拟网卡与回环
+function lanIPv4List() {
+  const out = [];
+  let ifs = {};
+  try { ifs = os.networkInterfaces(); } catch (_) {}
+  const skipName = /vethernet|wsl|hyper-v|docker|virtualbox|vmware|vmnet|loopback|tailscale/i;
+  Object.keys(ifs || {}).forEach((name) => {
+    if (skipName.test(name)) return;
+    (ifs[name] || []).forEach((info) => {
+      if (!info || info.internal) return;
+      const family = typeof info.family === 'string' ? info.family : (info.family === 4 ? 'IPv4' : '');
+      if (family !== 'IPv4') return;
+      const ip = String(info.address || '').trim();
+      if (ip && !out.includes(ip)) out.push(ip);
+    });
+  });
+  const rank = (ip) => {
+    if (/^192\.168\./.test(ip)) return 0;
+    if (/^10\./.test(ip)) return 1;
+    if (/^172\.(1[6-9]|2\d|3[01])\./.test(ip)) return 2;
+    if (/^169\.254\./.test(ip)) return 9;
+    return 3;
+  };
+  return out.sort((a, b) => rank(a) - rank(b));
+}
 
 // 启用内置反向代理时自动生成的公网访问地址（通配证书取裸域名；443 省略端口）
 function proxyPublicEndpoint(domain, port) {
@@ -67,6 +94,7 @@ function merchantView(m) {
     phone: m.phone || '',
     note: m.note || '',
     status: m.status,
+    can_fix_prize: !!Number(m.can_fix_prize || 0),
     created_at: m.created_at,
     updated_at: m.updated_at,
     created_by: m.created_by || '',
@@ -121,6 +149,7 @@ function register(router, { db, cfg, proxyLog, getProxy }) {
     const events = services.listEvents(db).slice(0, 8);
     const winners = services.listAllWinners(db, { limit: 8 });
     const conf = getConfig(db, cfg);
+    const lanIps = lanIPv4List();
     sendJson(res, 200, {
       stats: {
         merchants: Number(mRow.total || 0),
@@ -146,6 +175,8 @@ function register(router, { db, cfg, proxyLog, getProxy }) {
         proxy_port: conf.proxy_port || cfg.HTTPS_PORT,
         proxy_cert_domain: conf.proxy_cert_domain || '',
         gateway_prefix: cfg.GATEWAY_PREFIX,
+        lan_ip: lanIps[0] || '',
+        lan_ips: lanIps,
         sms_ready: cfg.SMS_DEBUG || isSmsReady(conf.sms),
         sms_debug: !!cfg.SMS_DEBUG,
         site_url: conf.site_url,
@@ -153,7 +184,7 @@ function register(router, { db, cfg, proxyLog, getProxy }) {
     });
   });
 
-  // ---------- 商户管理 ----------
+  // ---------- 用户管理 ----------
 
   router.get('/api/admin/merchants', (req, res) => {
     admin(req);
@@ -176,13 +207,14 @@ function register(router, { db, cfg, proxyLog, getProxy }) {
     const displayName = oneLine(body.display_name, 30) || username;
     const phone = oneLine(body.phone, 20);
     const note = oneLine(body.note, 100);
+    const canFix = body.can_fix_prize ? 1 : 0;
     if (phone && !/^[0-9+\-\s]{5,20}$/.test(phone)) throw new HttpError(400, '联系电话格式不正确');
     const dup = db.prepare('SELECT id FROM merchants WHERE username = ?').get(username);
-    if (dup) throw new HttpError(409, '该商户账号已存在，请更换账号名');
+    if (dup) throw new HttpError(409, '该用户账号已存在，请更换账号名');
     const now = nowIso();
     const ins = db
-      .prepare('INSERT INTO merchants (username, password_hash, display_name, phone, note, status, created_at, updated_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(username, hashPassword(password), displayName, phone, note, 'active', now, now, a.username || a.uid);
+      .prepare('INSERT INTO merchants (username, password_hash, display_name, phone, note, status, created_at, updated_at, created_by, can_fix_prize) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(username, hashPassword(password), displayName, phone, note, 'active', now, now, a.username || a.uid, canFix);
     const row = db.prepare('SELECT * FROM merchants WHERE id = ?').get(Number(ins.lastInsertRowid));
     sendJson(res, 200, { merchant: merchantView(row) });
   });
@@ -190,10 +222,10 @@ function register(router, { db, cfg, proxyLog, getProxy }) {
   router.put('/api/admin/merchants/:id', async (req, res, params) => {
     admin(req);
     const m = db.prepare('SELECT * FROM merchants WHERE id = ?').get(Number(params.id));
-    if (!m) throw new HttpError(404, '商户不存在');
+    if (!m) throw new HttpError(404, '用户不存在');
     const body = await readJson(req, 16 * 1024);
     const displayName = body.display_name !== undefined ? oneLine(body.display_name, 30) : m.display_name;
-    if (!displayName) throw new HttpError(400, '请填写商户名称');
+    if (!displayName) throw new HttpError(400, '请填写用户名称');
     const phone = body.phone !== undefined ? oneLine(body.phone, 20) : m.phone;
     if (phone && !/^[0-9+\-\s]{5,20}$/.test(phone)) throw new HttpError(400, '联系电话格式不正确');
     const note = body.note !== undefined ? oneLine(body.note, 100) : m.note;
@@ -202,7 +234,12 @@ function register(router, { db, cfg, proxyLog, getProxy }) {
       if (!['active', 'disabled'].includes(body.status)) throw new HttpError(400, '状态不正确');
       status = body.status;
     }
-    db.prepare('UPDATE merchants SET display_name = ?, phone = ?, note = ?, status = ?, updated_at = ? WHERE id = ?').run(displayName, phone, note, status, nowIso(), m.id);
+    const canFix = body.can_fix_prize !== undefined ? (body.can_fix_prize ? 1 : 0) : Number(m.can_fix_prize || 0);
+    db.prepare('UPDATE merchants SET display_name = ?, phone = ?, note = ?, status = ?, can_fix_prize = ?, updated_at = ? WHERE id = ?').run(displayName, phone, note, status, canFix, nowIso(), m.id);
+    // 关闭内定权限时同步清除该用户所有奖品的内定设置，释放预留库存
+    if (!canFix) {
+      db.prepare("UPDATE prizes SET fixed_phone = '', fixed_name = '' WHERE fixed_phone <> '' AND event_id IN (SELECT id FROM events WHERE merchant_id = ?)").run(m.id);
+    }
     if (status === 'disabled') db.prepare('DELETE FROM merchant_sessions WHERE merchant_id = ?').run(m.id);
     const row = db
       .prepare(
@@ -218,7 +255,7 @@ function register(router, { db, cfg, proxyLog, getProxy }) {
   router.post('/api/admin/merchants/:id/reset-password', async (req, res, params) => {
     admin(req);
     const m = db.prepare('SELECT * FROM merchants WHERE id = ?').get(Number(params.id));
-    if (!m) throw new HttpError(404, '商户不存在');
+    if (!m) throw new HttpError(404, '用户不存在');
     const body = await readJson(req, 8 * 1024);
     const password = validatePassword(body.password);
     db.prepare('UPDATE merchants SET password_hash = ?, updated_at = ? WHERE id = ?').run(hashPassword(password), nowIso(), m.id);
@@ -229,9 +266,9 @@ function register(router, { db, cfg, proxyLog, getProxy }) {
   router.delete('/api/admin/merchants/:id', (req, res, params) => {
     admin(req);
     const m = db.prepare('SELECT * FROM merchants WHERE id = ?').get(Number(params.id));
-    if (!m) throw new HttpError(404, '商户不存在');
+    if (!m) throw new HttpError(404, '用户不存在');
     const n = Number(db.prepare('SELECT COUNT(*) AS c FROM events WHERE merchant_id = ?').get(m.id).c);
-    if (n > 0) throw new HttpError(400, `该商户下还有 ${n} 个活动，请先删除或转移活动后再删除商户`);
+    if (n > 0) throw new HttpError(400, `该用户下还有 ${n} 个活动，请先删除或转移活动后再删除用户`);
     db.prepare('DELETE FROM merchants WHERE id = ?').run(m.id);
     sendJson(res, 200, { ok: true });
   });
@@ -327,6 +364,9 @@ function register(router, { db, cfg, proxyLog, getProxy }) {
         proxyEnabled: !!conf.proxy_enabled,
         proxyPort,
         proxyCertDomain: conf.proxy_cert_domain || '',
+        allowRegister: !!conf.allow_register,
+        registerInviteCode: conf.register_invite_code || '',
+        registerMode: cfg.SMS_DEBUG || isSmsReady(conf.sms) ? 'sms' : 'invite',
       },
       config: {
         site_url: conf.site_url,
@@ -334,6 +374,8 @@ function register(router, { db, cfg, proxyLog, getProxy }) {
         proxy_enabled: !!conf.proxy_enabled,
         proxy_port: conf.proxy_port,
         proxy_cert_domain: conf.proxy_cert_domain || '',
+        allow_register: !!conf.allow_register,
+        register_invite_code: conf.register_invite_code || '',
         sms: {
           enabled: !!conf.sms.enabled,
           accessKeyId: conf.sms.accessKeyId || '',
@@ -377,6 +419,14 @@ function register(router, { db, cfg, proxyLog, getProxy }) {
       const t = oneLine(body.site_title, 20);
       if (!t) throw new HttpError(400, '请填写品牌名称');
       patch.site_title = t;
+    }
+    if (body.allow_register !== undefined) patch.allow_register = !!body.allow_register;
+    if (body.register_invite_code !== undefined) {
+      const code = oneLine(body.register_invite_code, 32);
+      if (code && !/^[A-Za-z0-9_-]{4,32}$/.test(code)) {
+        throw new HttpError(400, '注册邀请码需为 4-32 位字母、数字、下划线或连字符');
+      }
+      patch.register_invite_code = code;
     }
 
     const hasEnabled = body.proxyEnabled !== undefined || body.proxy_enabled !== undefined;
@@ -527,6 +577,7 @@ function register(router, { db, cfg, proxyLog, getProxy }) {
   router.get('/api/admin/system', (req, res) => {
     admin(req);
     const conf = getConfig(db, cfg);
+    const lanIps = lanIPv4List();
     sendJson(res, 200, {
       version: cfg.VERSION,
       node: process.version,
@@ -543,6 +594,8 @@ function register(router, { db, cfg, proxyLog, getProxy }) {
       proxy_cert_domain: conf.proxy_cert_domain || '',
       listen_host: cfg.LISTEN_HOST,
       gateway_prefix: cfg.GATEWAY_PREFIX,
+      lan_ip: lanIps[0] || '',
+      lan_ips: lanIps,
       gateway_socket: cfg.GATEWAY_SOCKET || '(开发模式未启用)',
       site_url: conf.site_url,
       data_dir: cfg.DATA_DIR,

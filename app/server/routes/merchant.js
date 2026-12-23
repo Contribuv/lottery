@@ -1,7 +1,8 @@
 'use strict';
 
-// 商户后台 API（TCP 端口访问，账号由总后台创建）
+// 活动后台 API（主服务端口访问，账号由总后台创建）
 
+const crypto = require('crypto');
 const {
   HttpError,
   readJson,
@@ -29,19 +30,23 @@ const {
   requireMerchant,
 } = require('../auth');
 const { getConfig } = require('../db');
-const { isSmsReady } = require('../sms');
+const { isSmsReady, issueSmsCode, verifySmsCode } = require('../sms');
 const services = require('../services');
 
 const DUMMY_HASH = hashPassword('niuniu-dummy-password-2026');
+const AVATAR_RX = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+const AVATAR_MAX_LEN = 160000;
 
 function merchantView(m) {
   return {
     id: m.id,
     username: m.username,
     display_name: m.display_name,
+    avatar: m && AVATAR_RX.test(String(m.avatar || '')) ? m.avatar : '',
     phone: m.phone || '',
     note: m.note || '',
     status: m.status,
+    can_fix_prize: !!Number(m.can_fix_prize || 0),
     created_at: m.created_at,
     updated_at: m.updated_at,
   };
@@ -52,6 +57,13 @@ function register(router, { db, cfg }) {
   const acctLimiter = new RateLimiter(10, 10 * 60 * 1000);
   const pwLimiter = new RateLimiter(10, 10 * 60 * 1000);
   const uploadLimiter = new RateLimiter(60, 10 * 60 * 1000);
+  const regLimiter = new RateLimiter(20, 10 * 60 * 1000);
+  const regSubmitLimiter = new RateLimiter(10, 10 * 60 * 1000);
+
+  function canFixPrize(merchantId) {
+    const row = db.prepare('SELECT can_fix_prize FROM merchants WHERE id = ?').get(merchantId);
+    return !!(row && Number(row.can_fix_prize) === 1);
+  }
 
   function ownedEvent(session, id) {
     const ev = services.getEventById(db, Number(id));
@@ -77,6 +89,77 @@ function register(router, { db, cfg }) {
     if (!row || Number(row.merchant_id) !== Number(session.merchantId)) throw new HttpError(404, '参与记录不存在');
     return row;
   }
+
+  router.get('/api/registration/config', (req, res) => {
+    const conf = getConfig(db, cfg);
+    const smsReady = isSmsReady(conf.sms);
+    sendJson(res, 200, {
+      enabled: !!conf.allow_register,
+      mode: smsReady ? 'sms' : 'invite',
+      site_title: conf.site_title,
+    });
+  });
+
+  router.get('/api/registration/sms', async (req, res) => {
+    const conf = getConfig(db, cfg);
+    if (!conf.allow_register) throw new HttpError(403, '当前未开放活动后台注册');
+    if (!isSmsReady(conf.sms)) throw new HttpError(400, '未配置阿里云短信服务，请使用管理员邀请码注册');
+    const lim = regLimiter.hit('reg-sms-ip:' + clientIp(req));
+    if (!lim.ok) throw new HttpError(429, `发送太频繁，请 ${lim.retryAfter} 秒后再试`);
+    const body = await readJson(req, 8 * 1024);
+    const phone = normalizePhone(body.phone);
+    if (!isPhone(phone)) throw new HttpError(400, '请填写正确的 11 位手机号');
+    if (db.prepare('SELECT id FROM merchants WHERE phone = ?').get(phone)) throw new HttpError(409, '该手机号已注册，请直接登录');
+    const now = Date.now();
+    const code = randomDigits(6);
+    const resBody = await issueSmsCode({
+      db,
+      cfg,
+      event: { id: 0 },
+      phone,
+      ip: clientIp(req),
+      purpose: 'register',
+      codeHash: sha256hex(`register:${phone}:${code}`),
+      table: 'registration_codes',
+    });
+    sendJson(res, 200, resBody);
+  });
+
+  router.post('/api/registration/register', async (req, res) => {
+    const conf = getConfig(db, cfg);
+    if (!conf.allow_register) throw new HttpError(403, '活动后台注册未开放，请联系总后台管理员');
+    const lim = regSubmitLimiter.hit('reg-submit-ip:' + clientIp(req));
+    if (!lim.ok) throw new HttpError(429, '提交过于频繁，请稍后再试');
+    const body = await readJson(req, 16 * 1024);
+    const username = validateUsername(body.username);
+    const password = validatePassword(body.password);
+    const displayName = oneLine(body.display_name, 30) || username;
+    const phone = normalizePhone(body.phone);
+    if (!isPhone(phone)) throw new HttpError(400, '请填写正确的 11 位手机号');
+    const smsReady = isSmsReady(conf.sms);
+    if (smsReady) {
+      verifySmsCode(db, 0, phone, body.code, { table: 'registration_codes', salt: 'register' });
+    } else {
+      const invite = String(body.invite_code || '').trim();
+      const expected = String(conf.register_invite_code || '').trim();
+      if (!expected) throw new HttpError(503, '管理员尚未设置注册邀请码，请联系总后台管理员');
+      const inviteBuf = Buffer.from(invite, 'utf8');
+      const expectedBuf = Buffer.from(expected, 'utf8');
+      if (inviteBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(inviteBuf, expectedBuf)) {
+        throw new HttpError(400, '注册邀请码不正确');
+      }
+    }
+    if (db.prepare('SELECT id FROM merchants WHERE username = ?').get(username)) throw new HttpError(409, '该账号已存在，请更换账号名');
+    if (db.prepare('SELECT id FROM merchants WHERE phone = ?').get(phone)) throw new HttpError(409, '该手机号已注册，请直接登录');
+    const now = nowIso();
+    const ins = db
+      .prepare('INSERT INTO merchants (username, password_hash, display_name, phone, note, status, created_at, updated_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(username, hashPassword(password), displayName, phone, '自助注册', 'active', now, now, 'register');
+    const m = db.prepare('SELECT * FROM merchants WHERE id = ?').get(Number(ins.lastInsertRowid));
+    const s = createMerchantSession(db, m.id, req);
+    res.setHeader('Set-Cookie', sessionCookie(req, s.token, SESSION_TTL_MS / 1000));
+    sendJson(res, 200, { ok: true, merchant: merchantView(m), verification: smsReady ? 'sms' : 'invite' });
+  });
 
   // ---------- 登录 / 会话 ----------
 
@@ -136,6 +219,21 @@ function register(router, { db, cfg }) {
     const s = createMerchantSession(db, m.id, req);
     res.setHeader('Set-Cookie', sessionCookie(req, s.token, SESSION_TTL_MS / 1000));
     sendJson(res, 200, { ok: true });
+  });
+
+  // 头像：前端裁成 160x160 的 JPEG data URL，这里只做格式与长度校验
+  router.post('/api/merchant-auth/avatar', async (req, res) => {
+    const session = requireMerchant(db, req);
+    const lim = uploadLimiter.hit('avatar:' + session.merchantId);
+    if (!lim.ok) throw new HttpError(429, `头像上传过于频繁，请 ${lim.retryAfter} 秒后再试`);
+    const body = await readJson(req, 256 * 1024);
+    const avatar = body && body.avatar !== undefined ? String(body.avatar || '') : '';
+    if (avatar && (!AVATAR_RX.test(avatar) || avatar.length > AVATAR_MAX_LEN)) {
+      throw new HttpError(400, '头像格式不正确，请使用 JPG / PNG / WebP 图片');
+    }
+    db.prepare('UPDATE merchants SET avatar = ?, updated_at = ? WHERE id = ?').run(avatar, nowIso(), session.merchantId);
+    const m = db.prepare('SELECT * FROM merchants WHERE id = ?').get(session.merchantId);
+    sendJson(res, 200, { ok: true, merchant: merchantView(m) });
   });
 
   // ---------- 概览 ----------
@@ -242,7 +340,7 @@ function register(router, { db, cfg }) {
     const session = requireMerchant(db, req);
     const ev = ownedEvent(session, params.id);
     const body = await readJson(req, 16 * 1024);
-    const prize = services.addPrize(db, ev, body);
+    const prize = services.addPrize(db, ev, body, { allowFixed: canFixPrize(session.merchantId) });
     sendJson(res, 200, { prize });
   });
 
@@ -250,7 +348,7 @@ function register(router, { db, cfg }) {
     const session = requireMerchant(db, req);
     const { event } = ownedPrize(session, params.pid);
     const body = await readJson(req, 16 * 1024);
-    const prize = services.updatePrize(db, cfg, event, Number(params.pid), body);
+    const prize = services.updatePrize(db, cfg, event, Number(params.pid), body, { allowFixed: canFixPrize(session.merchantId) });
     sendJson(res, 200, { prize });
   });
 

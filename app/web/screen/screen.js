@@ -60,7 +60,7 @@
     let cls = 'badge-muted';
     if (status === 'offline') { text = '连接中断，重试中'; cls = 'badge-warn'; }
     else if (status === 'error') { text = '无法访问'; cls = 'badge-danger'; }
-    else if (status === 'ended') { text = '已结束'; cls = 'badge-warn'; }
+    else if (status === 'ended') { text = sc && sc.countdown_settled ? '已开奖' : '已结束'; cls = 'badge-warn'; }
     else if (status === 'draft') { text = '草稿'; cls = 'badge-muted'; }
     else if (status === 'running') {
       const now = serverNow();

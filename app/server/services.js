@@ -94,9 +94,20 @@ function normalizeEventPayload(db, cfg, body, existing, participantCount) {
     throw new HttpError(400, '结束时间必须晚于开始时间');
   }
   if (out.type === 'countdown') {
+    const settled = !!(existing && existing.type === 'countdown' && Number(existing.countdown_settled) === 1);
+    // 已开奖后不允许再改开奖时间
+    if (settled) out.draw_at = existing.draw_at;
     if (!out.draw_at) throw new HttpError(400, '倒计时开奖需要设置开奖时间');
+    const drawMs = new Date(out.draw_at).getTime();
+    if (out.start_at && drawMs < new Date(out.start_at).getTime()) {
+      throw new HttpError(400, '开奖时间不能早于开始时间');
+    }
     if (out.end_at && new Date(out.end_at) < new Date(out.draw_at)) {
       throw new HttpError(400, '结束时间不能早于开奖时间');
+    }
+    const drawChanged = !existing || out.draw_at !== existing.draw_at;
+    if (!settled && drawChanged && drawMs <= Date.now()) {
+      throw new HttpError(400, '开奖时间需要晚于当前时间');
     }
   } else {
     out.draw_at = null;
@@ -107,8 +118,6 @@ function normalizeEventPayload(db, cfg, body, existing, participantCount) {
     }
     if (existing.type === 'countdown' && Number(existing.countdown_settled) === 1) {
       if (out.type !== 'countdown') throw new HttpError(400, '活动已开奖，不能修改活动类型');
-      // 已开奖后不允许再改开奖时间
-      out.draw_at = existing.draw_at;
     }
   }
   return out;
@@ -126,7 +135,8 @@ function eventSelectSql() {
       (SELECT COUNT(*) FROM participants p WHERE p.event_id = e.id AND p.is_win = 1 AND ((p.receive_method = 'express' AND p.address_json IS NULL) OR p.receive_method = '')) AS unfilled_count,
       (SELECT COUNT(*) FROM participants p WHERE p.event_id = e.id AND p.is_win = 1 AND p.shipped = 0 AND ((p.receive_method = 'express' AND p.address_json IS NOT NULL) OR p.receive_method = 'onsite')) AS unshipped_count,
       (SELECT COUNT(*) FROM participants p WHERE p.event_id = e.id AND p.is_win = 1 AND p.shipped = 1) AS shipped_count,
-      (SELECT COUNT(*) FROM prelist l WHERE l.event_id = e.id) AS prelist_count
+      (SELECT COUNT(*) FROM prelist l WHERE l.event_id = e.id) AS prelist_count,
+      (SELECT COUNT(*) FROM prizes p WHERE p.event_id = e.id AND p.fixed_phone <> '') AS fixed_count
     FROM events e JOIN merchants m ON m.id = e.merchant_id
   `;
 }
@@ -192,6 +202,7 @@ function eventView(e) {
       unshipped: Number(e.unshipped_count || 0),
       shipped: Number(e.shipped_count || 0),
       prelist: Number(e.prelist_count || 0),
+      fixed: Number(e.fixed_count || 0),
     },
   };
 }
@@ -231,6 +242,10 @@ function createEvent(db, cfg, merchantId, body) {
 function updateEvent(db, cfg, event, body) {
   const pc = Number(db.prepare('SELECT COUNT(*) AS c FROM participants WHERE event_id = ?').get(event.id).c);
   const data = normalizeEventPayload(db, cfg, body, event, pc);
+  if (data.delivery_mode !== event.delivery_mode) {
+    const drawn = Number(db.prepare('SELECT COUNT(*) AS c FROM participants WHERE event_id = ? AND drawn_at IS NOT NULL').get(event.id).c);
+    if (drawn > 0) throw new HttpError(400, '已有参与者完成抽奖，不能修改中奖发放方式');
+  }
   db.prepare(
     `UPDATE events SET title = ?, subtitle = ?, description = ?, type = ?, join_mode = ?, require_sms = ?, start_at = ?, end_at = ?,
        draw_at = ?, collect_address = ?, delivery_mode = ?, theme = ?, rules_text = ?, updated_at = ? WHERE id = ?`
@@ -256,15 +271,33 @@ function updateEvent(db, cfg, event, body) {
 
 function setEventStatus(db, event, target) {
   if (!['draft', 'running', 'ended'].includes(target)) throw new HttpError(400, '状态不正确');
+  // 倒计时活动已到开奖时间但定时器尚未结算时，先在状态变更前完成结算，避免手动结束跳过开奖
+  if (
+    event.type === 'countdown' &&
+    event.status === 'running' &&
+    Number(event.countdown_settled) !== 1 &&
+    event.draw_at &&
+    Date.now() >= new Date(event.draw_at).getTime()
+  ) {
+    settleCountdown(db, event.id);
+    event = getEventById(db, event.id) || event;
+  }
+  if (target === 'draft') {
+    if (event.status === 'draft') return event;
+    throw new HttpError(400, '活动开始或结束后不能退回草稿');
+  }
   if (target === 'running') {
-    if (event.status === 'running') return getEventById(db, event.id);
+    if (event.type === 'countdown' && Number(event.countdown_settled) === 1) {
+      throw new HttpError(400, '本活动已开奖，不能重新开始');
+    }
+    if (event.status === 'running') return event;
     const prizes = db.prepare('SELECT * FROM prizes WHERE event_id = ?').all(event.id);
     const real = prizes.filter((p) => Number(p.is_thanks) !== 1);
     if (!real.length) throw new HttpError(400, '请先至少配置一个实物/虚拟奖品，再开始活动');
     if (!real.some((p) => Number(p.remaining) > 0)) throw new HttpError(400, '所有奖品库存均为 0，请先补充奖品');
     if (event.type === 'countdown') {
       if (!event.draw_at) throw new HttpError(400, '倒计时开奖活动需要先设置开奖时间');
-      if (Number(event.countdown_settled) === 1) throw new HttpError(400, '本活动已开奖，不能重新开始');
+      if (new Date(event.draw_at).getTime() <= Date.now()) throw new HttpError(400, '开奖时间已过，请先修改开奖时间后再开始活动');
     }
     if (event.end_at && new Date(event.end_at).getTime() < Date.now()) {
       throw new HttpError(400, '活动结束时间已过，请先修改结束时间');
@@ -295,14 +328,15 @@ function deleteEvent(db, event, cfg) {
 
 // 活动是否处于可参与/可抽奖的时间窗口
 function assertEventOpen(event) {
+  // 倒计时已开奖时优先提示“已开奖”，而不是笼统的“活动已结束”
+  if (event.type === 'countdown' && Number(event.countdown_settled) === 1) throw new HttpError(403, '活动已开奖');
   if (event.status !== 'running') {
     throw new HttpError(403, event.status === 'draft' ? '活动尚未开始' : '活动已结束');
   }
-  if (event.type === 'countdown' && Number(event.countdown_settled) === 1) {
-    // 倒计时活动已统一开奖，不再接受新的参与者
-    throw new HttpError(403, '活动已开奖');
-  }
   const now = Date.now();
+  if (event.type === 'countdown') {
+    if (event.draw_at && now >= new Date(event.draw_at).getTime()) throw new HttpError(403, '活动已到开奖时间');
+  }
   if (event.start_at && now < new Date(event.start_at).getTime()) {
     throw new HttpError(403, `活动将于 ${fmtLocal(event.start_at)} 开始`);
   }
@@ -313,12 +347,30 @@ function assertEventOpen(event) {
 
 // ---------- 奖品 ----------
 
-function listPrizes(db, eventId, opts = {}) {
-  const rows = db.prepare('SELECT * FROM prizes WHERE event_id = ? ORDER BY sort ASC, id ASC').all(eventId);
-  return rows.map((p) => prizeView(p, opts.publicOnly));
+function prizeWinnersByPrize(db, eventId) {
+  const map = new Map();
+  for (const r of db.prepare('SELECT prize_id, phone FROM participants WHERE event_id = ? AND is_win = 1 AND prize_id IS NOT NULL').all(eventId)) {
+    if (!map.has(r.prize_id)) map.set(r.prize_id, new Set());
+    map.get(r.prize_id).add(r.phone);
+  }
+  return map;
 }
 
-function prizeView(p, publicOnly) {
+function isFixedClaimed(p, winners) {
+  if (!p || !p.fixed_phone) return false;
+  const set = winners && winners.get(p.id);
+  return !!(set && set.has(p.fixed_phone));
+}
+
+function listPrizes(db, eventId, opts = {}) {
+  const rows = db.prepare('SELECT * FROM prizes WHERE event_id = ? ORDER BY sort ASC, id ASC').all(eventId);
+  const winners = prizeWinnersByPrize(db, eventId);
+  return rows.map((p) => prizeView(p, opts.publicOnly, isFixedClaimed(p, winners)));
+}
+
+function prizeView(p, publicOnly, fixedClaimed) {
+  const claimed = !!fixedClaimed;
+  const reserved = !!(p.fixed_phone && !claimed && Number(p.remaining) > 0);
   const out = {
     id: p.id,
     event_id: p.event_id,
@@ -342,7 +394,15 @@ function prizeView(p, publicOnly) {
     if (out.is_thanks) {
       out.total = 0;
       out.remaining = 0;
+    } else if (reserved) {
+      // 公开库存扣除内定预留的 1 份，不暴露内定信息
+      out.remaining = Math.max(0, out.remaining - 1);
     }
+  } else {
+    out.fixed_phone = p.fixed_phone || '';
+    out.fixed_name = p.fixed_name || '';
+    out.fixed_claimed = claimed;
+    out.fixed_reserved = reserved;
   }
   return out;
 }
@@ -403,6 +463,22 @@ function normalizePrizePayload(body, existing) {
   }
   if (existing && existing.id) out.id = existing.id;
   return out;
+}
+
+// 奖品内定：仅已开通权限的用户可设置；一个活动内一个手机号只能内定一个奖品
+function normalizeFixedPayload(db, event, body, existing, allowFixed, prizeId) {
+  let phone = body.fixed_phone !== undefined ? normalizePhone(body.fixed_phone || '') : (existing ? existing.fixed_phone || '' : '');
+  let name = body.fixed_name !== undefined ? oneLine(body.fixed_name, 20) : (existing ? existing.fixed_name || '' : '');
+  if (!phone) return { fixed_phone: '', fixed_name: '' };
+  if (!allowFixed) throw new HttpError(403, '用户未开通奖品内定权限，请联系总后台管理员');
+  if (!isPhone(phone)) throw new HttpError(400, '内定中奖人手机号需为 11 位手机号');
+  const dup = db.prepare('SELECT id, name FROM prizes WHERE event_id = ? AND fixed_phone = ? AND id <> ?').get(event.id, phone, prizeId || 0);
+  if (dup) throw new HttpError(409, `该手机号已内定为奖品「${dup.name}」`);
+  // 保持原有内定手机号不变时允许保存（内定中奖后仍需能编辑奖品名称、库存等字段）
+  const unchanged = !!(existing && existing.fixed_phone === phone);
+  const part = db.prepare('SELECT drawn_at FROM participants WHERE event_id = ? AND phone = ?').get(event.id, phone);
+  if (part && part.drawn_at && !unchanged) throw new HttpError(400, '该手机号已参与并完成抽奖，不能再设为内定中奖人');
+  return { fixed_phone: phone, fixed_name: name };
 }
 
 // 奖品图片文件路径（仅允许上传目录 prizes 下的白名单文件名）
@@ -540,25 +616,27 @@ function sniffImage(buf) {
   return null;
 }
 
-function addPrize(db, event, body) {
+function addPrize(db, event, body, opts = {}) {
   const data = normalizePrizePayload(body, null);
+  const fixed = data.is_thanks ? { fixed_phone: '', fixed_name: '' } : normalizeFixedPayload(db, event, body, null, !!opts.allowFixed, 0);
   const count = Number(db.prepare('SELECT COUNT(*) AS c FROM prizes WHERE event_id = ?').get(event.id).c);
   if (count >= 30) throw new HttpError(400, '每个活动最多配置 30 个奖品');
   const now = nowIso();
   const ins = db
     .prepare(
-      `INSERT INTO prizes (event_id, name, level, description, icon, image, is_thanks, total, remaining, weight, need_address, sort)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO prizes (event_id, name, level, description, icon, image, is_thanks, total, remaining, weight, need_address, sort, fixed_phone, fixed_name)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(event.id, data.name, data.level, data.description, data.icon, data.image, data.is_thanks, data.total, data.total, data.weight, data.need_address, count);
+    .run(event.id, data.name, data.level, data.description, data.icon, data.image, data.is_thanks, data.total, data.total, data.weight, data.need_address, count, fixed.fixed_phone, fixed.fixed_name);
   db.prepare('UPDATE events SET updated_at = ? WHERE id = ?').run(now, event.id);
-  return prizeView(db.prepare('SELECT * FROM prizes WHERE id = ?').get(Number(ins.lastInsertRowid)));
+  return prizeView(db.prepare('SELECT * FROM prizes WHERE id = ?').get(Number(ins.lastInsertRowid)), false, false);
 }
 
-function updatePrize(db, cfg, event, prizeId, body) {
+function updatePrize(db, cfg, event, prizeId, body, opts = {}) {
   const old = db.prepare('SELECT * FROM prizes WHERE id = ? AND event_id = ?').get(prizeId, event.id);
   if (!old) throw new HttpError(404, '奖品不存在');
   const data = normalizePrizePayload(body, old);
+  const fixed = data.is_thanks ? { fixed_phone: '', fixed_name: '' } : normalizeFixedPayload(db, event, body, old, !!opts.allowFixed, old.id);
   let remaining;
   if (data.is_thanks) {
     remaining = 0;
@@ -567,12 +645,24 @@ function updatePrize(db, cfg, event, prizeId, body) {
     remaining = Math.max(0, Number(old.remaining) + delta);
     if (Number(old.is_thanks) === 1) remaining = data.total; // 从"谢谢参与"改为实物奖品时重新计算库存
   }
+  // 库存与内定约束：总数不能少于已中奖数量；未领取的内定必须保留至少 1 份库存
+  const fixedClaimed = !!(fixed.fixed_phone && db.prepare('SELECT 1 AS ok FROM participants WHERE event_id = ? AND is_win = 1 AND prize_id = ? AND phone = ? LIMIT 1').get(event.id, prizeId, fixed.fixed_phone));
+  if (!data.is_thanks) {
+    const wonCount = Number(db.prepare('SELECT COUNT(*) AS c FROM participants WHERE event_id = ? AND prize_id = ? AND is_win = 1').get(event.id, prizeId).c);
+    if (data.total < wonCount) {
+      throw new HttpError(400, `奖品总数不能少于已中奖数量（${wonCount} 份）`);
+    }
+    if (fixed.fixed_phone && !fixedClaimed && remaining <= 0) {
+      throw new HttpError(400, '该奖品库存已抽完，无法保留内定中奖名额，请先增加奖品数量或清空内定');
+    }
+  }
   db.prepare(
-    `UPDATE prizes SET name = ?, level = ?, description = ?, icon = ?, image = ?, is_thanks = ?, total = ?, remaining = ?, weight = ?, need_address = ? WHERE id = ? AND event_id = ?`
-  ).run(data.name, data.level, data.description, data.icon, data.image, data.is_thanks, data.total, remaining, data.weight, data.need_address, prizeId, event.id);
+    `UPDATE prizes SET name = ?, level = ?, description = ?, icon = ?, image = ?, is_thanks = ?, total = ?, remaining = ?, weight = ?, need_address = ?, fixed_phone = ?, fixed_name = ? WHERE id = ? AND event_id = ?`
+  ).run(data.name, data.level, data.description, data.icon, data.image, data.is_thanks, data.total, remaining, data.weight, data.need_address, fixed.fixed_phone, fixed.fixed_name, prizeId, event.id);
   db.prepare('UPDATE events SET updated_at = ? WHERE id = ?').run(nowIso(), event.id);
   if (old.image && old.image !== data.image) cleanupUploadIfUnused(db, cfg, old.image);
-  return prizeView(db.prepare('SELECT * FROM prizes WHERE id = ?').get(prizeId));
+  const updated = db.prepare('SELECT * FROM prizes WHERE id = ?').get(prizeId);
+  return prizeView(updated, false, fixedClaimed);
 }
 
 function deletePrize(db, cfg, event, prizeId) {
@@ -849,10 +939,28 @@ function setShipping(db, participantId, body) {
 
 // ---------- 抽奖 ----------
 
-// 按权重从剩余奖品中抽取；谢谢参与不扣库存
-function pickPrize(db, eventId, depth = 0) {
+// 按权重从剩余奖品中抽取；内定手机号优先必中指定奖品；谢谢参与不扣库存
+function pickPrize(db, eventId, phone = '', depth = 0) {
   const prizes = db.prepare('SELECT * FROM prizes WHERE event_id = ? ORDER BY sort ASC, id ASC').all(eventId);
-  const cands = prizes.filter((p) => Number(p.weight) > 0 && (Number(p.is_thanks) === 1 || Number(p.remaining) > 0));
+  const winners = prizeWinnersByPrize(db, eventId);
+  const claimed = (p) => isFixedClaimed(p, winners);
+  // 内定中奖人：命中手机号且该奖品仍有库存时直接获得
+  if (phone) {
+    const fixed = prizes.find((p) => !Number(p.is_thanks) && p.fixed_phone && p.fixed_phone === phone && Number(p.remaining) > 0 && !claimed(p));
+    if (fixed) {
+      const upd = db.prepare('UPDATE prizes SET remaining = remaining - 1 WHERE id = ? AND remaining > 0').run(fixed.id);
+      if (Number(upd.changes) === 1) return { prize: fixed, win: true };
+    }
+  }
+  const cands = prizes.filter((p) => {
+    if (!(Number(p.weight) > 0)) return false;
+    if (Number(p.is_thanks) === 1) return true;
+    const rem = Number(p.remaining);
+    if (rem <= 0) return false;
+    // 未领取的内定奖品保留 1 份库存，其他参与者只能抽走剩余部分
+    if (p.fixed_phone && !claimed(p) && rem <= 1) return false;
+    return true;
+  });
   if (!cands.length) return null;
   const totalW = cands.reduce((a, p) => a + Number(p.weight), 0);
   let r = crypto.randomInt(totalW); // 加密安全随机数，范围 [0, totalW)
@@ -865,9 +973,10 @@ function pickPrize(db, eventId, depth = 0) {
     }
   }
   if (Number(chosen.is_thanks) === 1) return { prize: chosen, win: false };
-  const upd = db.prepare('UPDATE prizes SET remaining = remaining - 1 WHERE id = ? AND remaining > 0').run(chosen.id);
+  const cond = chosen.fixed_phone && !claimed(chosen) ? 'remaining > 1' : 'remaining > 0';
+  const upd = db.prepare(`UPDATE prizes SET remaining = remaining - 1 WHERE id = ? AND ${cond}`).run(chosen.id);
   if (Number(upd.changes) !== 1) {
-    if (depth < 5) return pickPrize(db, eventId, depth + 1);
+    if (depth < 5) return pickPrize(db, eventId, phone, depth + 1);
     return null;
   }
   return { prize: chosen, win: true };
@@ -875,7 +984,7 @@ function pickPrize(db, eventId, depth = 0) {
 
 // 为参与者写入抽奖结果（需在事务中调用）
 function applyDraw(db, event, participant, nowStr) {
-  const pick = pickPrize(db, event.id);
+  const pick = pickPrize(db, event.id, participant.phone || '');
   const prize = pick ? pick.prize : null;
   const isWin = !!(pick && pick.win);
   const prizeName = prize ? prize.name : '谢谢参与';
@@ -920,7 +1029,7 @@ function settleCountdown(db, eventId, now = Date.now()) {
     const nowStr = new Date(now).toISOString();
     const rows = db.prepare('SELECT * FROM participants WHERE event_id = ? AND drawn_at IS NULL ORDER BY id ASC').all(eventId);
     for (const p of rows) applyDraw(db, ev, p, nowStr);
-    db.prepare('UPDATE events SET countdown_settled = 1, updated_at = ? WHERE id = ?').run(nowStr, eventId);
+    db.prepare("UPDATE events SET countdown_settled = 1, status = 'ended', updated_at = ? WHERE id = ?").run(nowStr, eventId);
     return db.prepare('SELECT * FROM events WHERE id = ?').get(eventId);
   });
 }
@@ -1111,7 +1220,7 @@ function listAllWinners(db, opts = {}) {
 
 function exportWinnersCsv(db, opts = {}) {
   const winners = listAllWinners(db, Object.assign({ limit: 2000 }, opts));
-  const header = ['序号', '活动名称', '所属商户', '奖品', '奖品等级', '中奖人', '手机号', '中奖时间', '活动发放方式', '领取方式', '收货人', '收货手机号', '所在地区', '详细地址', '地址填写时间', '是否已发放', '快递单号'];
+  const header = ['序号', '活动名称', '所属用户', '奖品', '奖品等级', '中奖人', '手机号', '中奖时间', '活动发放方式', '领取方式', '收货人', '收货手机号', '所在地区', '详细地址', '地址填写时间', '是否已发放', '快递单号'];
   const out = [header];
   winners.forEach((w, i) => {
     const isExpress = w.receive_method === 'express';

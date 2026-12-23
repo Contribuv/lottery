@@ -28,7 +28,7 @@ if [ "$MODE" = "delete_db" ]; then
         rm -f "$DB_PATH" "${DB_PATH}-wal" "${DB_PATH}-shm" 2>/dev/null || true
         echo "  已删除数据库及 WAL/SHM 文件: ${DB_PATH}" >> "$LOG"
     fi
-    # 仅清理数据库备份；奖品图片与证书目录保留
+    # 仅清理数据库备份；奖品图片与上传文件保留
     rm -rf "${DATA_DIR}/backups" "${VAR_DIR}/backups" 2>/dev/null || true
     echo "  已清理数据库备份" >> "$LOG"
 else
@@ -38,9 +38,6 @@ fi
 # 奖品图片与上传文件始终保留
 if [ -d "${DATA_DIR}/uploads" ]; then
     echo "  奖品图片与上传文件已保留: ${DATA_DIR}/uploads" >> "$LOG"
-fi
-if [ -d "${DATA_DIR}/certs" ]; then
-    echo "  证书目录已保留: ${DATA_DIR}/certs" >> "$LOG"
 fi
 
 # 清理运行时文件（PID、启动器 PID、Socket、端口配置、日志）
