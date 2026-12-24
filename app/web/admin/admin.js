@@ -224,10 +224,6 @@
     qs('#side-name').textContent = name;
     qs('#side-account').textContent = 'UID ' + (S.me.admin.uid || '—');
     qs('#side-avatar').textContent = Array.from(name)[0] || '管';
-    const adminNameEl = qs('#top-admin-name');
-    if (adminNameEl) adminNameEl.textContent = name;
-    const chip = qs('#top-admin');
-    if (chip) chip.title = '管理员 · ' + name;
   }
 
   // ---------- 启动 ----------
@@ -350,9 +346,23 @@
     }
   }
 
+  // 桌面端内容面板（.ad-main）是独立滚动容器，移动端退回整页滚动；两处滚动位置都需要保留与重置。
+  function resetScroll() {
+    const main = qs('.ad-main');
+    if (main) { try { main.scrollTop = 0; } catch (_) {} }
+    try { window.scrollTo(0, 0); } catch (_) {}
+  }
+
   function rerenderKeepScroll() {
-    const y = window.scrollY || 0;
-    render().then(() => { try { window.scrollTo(0, y); } catch (_) {} }).catch(() => {});
+    const main = qs('.ad-main');
+    const y = main ? main.scrollTop : 0;
+    const wy = window.scrollY || 0;
+    render().then(() => {
+      try {
+        window.scrollTo(0, wy);
+        if (main) main.scrollTop = y;
+      } catch (_) {}
+    }).catch(() => {});
   }
 
   // ---------- 概览 ----------
@@ -2577,9 +2587,9 @@
           <span class="welcome-mark">${U.icon('gift', 26)}</span>
           <div class="welcome-hero-text">
             <h3>欢迎使用「抽奖活动」</h3>
-            <p>当前是 <b>第一版</b>，感谢你的试用与吐槽</p>
+            <p>用户、活动、中奖收货与反向代理设置，都在这一个后台里。</p>
           </div>
-          <span class="badge badge-theme">v${esc((S.meta && S.meta.version) || '1.0.1')}</span>
+          <span class="badge badge-theme">v${esc((S.meta && S.meta.version) || '1.0.2')}</span>
         </div>
         <div class="welcome-list">
           <div class="welcome-item">
@@ -2633,7 +2643,7 @@
     const mainPort = Number(m.http_port) || 16689;
     const defaultPort = Number(m.proxy_port_default) || 16688;
     const gatewayPrefix = P;
-    const version = m.version || '1.0.1';
+    const version = m.version || '1.0.2';
     const nginxConf = [
       'server {',
       '    listen 443 ssl;',
@@ -2666,7 +2676,7 @@
       <div class="guide-stack">
         <section class="card guide-card">
           <div class="card-head">
-            <div><div class="card-title">这个项目是干嘛的</div><div class="card-sub">面向飞牛 fnOS 的抽奖与活动运营工具，当前 v${esc(version)} 第一版</div></div>
+            <div><div class="card-title">这个项目是干嘛的</div><div class="card-sub">面向飞牛 fnOS 的抽奖与活动运营工具 · 当前版本 v${esc(version)}</div></div>
             <span class="badge badge-info">先看这里</span>
           </div>
           <div class="card-body">
@@ -2803,7 +2813,7 @@
     const m = S.meta || {};
     const gatewayPrefix = P;
     const info = [
-      `应用版本：v${m.version || '1.0.1'}（当前版本）`,
+      `应用版本：v${m.version || '1.0.2'}（当前版本）`,
       `运行模式：${m.is_fnos ? '飞牛 fnOS' : '独立运行 / 开发环境'}`,
       `主服务端口：${m.http_port || '—'}`,
       `网关前缀：${gatewayPrefix}`,
@@ -2813,7 +2823,7 @@
 
     view.innerHTML = `
       <div class="page-head">
-        <div><p>这是第一版，发现 bug 或有新功能想法都欢迎告诉我，豪子会在第一时间修复 bug。</p></div>
+        <div><p>发现 bug 或有新功能想法都欢迎告诉我，豪子会在第一时间修复。</p></div>
         <div class="page-head-actions">
           <a class="btn btn-ghost" href="#/guide">${U.icon('book', 14)}使用说明</a>
         </div>
@@ -2905,8 +2915,8 @@
 
   function init() {
     qs('#gate-reload').addEventListener('click', () => { try { location.reload(); } catch (_) {} });
-    qs('#btn-refresh').addEventListener('click', () => { if (S.me) render(); });
-    window.addEventListener('hashchange', () => { if (S.me) render(); });
+    qs('#btn-refresh').addEventListener('click', () => { if (S.me) { resetScroll(); render(); } });
+    window.addEventListener('hashchange', () => { if (S.me) { resetScroll(); render(); } });
     const navToggle = qs('#btn-nav-toggle');
     const navClose = qs('#btn-nav-close');
     const navScrim = qs('#ad-nav-scrim');

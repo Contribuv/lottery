@@ -3,7 +3,7 @@
 飞牛 fnOS 上的抽奖与活动运营工具，应用标识 `com.haozi.lottery`。后端只用 Node.js 内置模块和 SQLite，前端是原生 HTML / CSS / JS，没有 npm 依赖，装了 `nodejs_v22` 就能跑。
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.1-blue" alt="version">
+  <img src="https://img.shields.io/badge/version-1.0.2-blue" alt="version">
   <img src="https://img.shields.io/badge/Node.js-22-green" alt="nodejs">
   <img src="https://img.shields.io/badge/JavaScript-ES2022-yellow" alt="javascript">
   <img src="https://img.shields.io/badge/database-SQLite-003B57" alt="sqlite">
@@ -17,7 +17,7 @@
 - 参与方式分游客自助、预录名单、两者兼容，手机号作为凭证，可选接阿里云短信验证码。
 - 奖品支持名称、等级、库存、权重、内置图标和上传图片，可设「谢谢参与」，过期图片自动清理。
 - 中奖发放支持快递邮寄、线下当面领取、中奖者自选，可导出中奖与收货汇总 CSV（带公式注入防护）。
-- 总后台管用户、活动、中奖与收货（全局发货台）、反向代理和系统设置；活动后台管自己的活动、奖品、名单、参与结果、中奖与发货和分享。
+- 总后台管用户、活动、中奖与收货（全局发货台）、反向代理和系统设置；活动后台管自己的活动、奖品、名单、参与结果、中奖与发货和分享。总后台按飞牛 fnOS 官方应用样式重构（透明侧栏与圆角内容面板、官方浅/深色令牌、默认映射飞牛蓝并支持自定义强调色），账号信息只在侧栏底部展示一处（移动端在抽屉内可见）；首访浮窗与说明文案不再出现「第一版」。
 - 活动开始与结束时间可选范围从应用安装时间起最长 100 年，超出范围时拒绝并提示可选起止时间。
 - 参与页移动端为 App 风格（状态胶囊、底部四项导航、可展开抽屉），仅触屏窄屏（`≤560px` 且非精确指针）使用全屏外壳；PC 等鼠标精确设备任意窗口宽度都使用通栏网页版式，窄于 960px 为 720px 居中单列，960px 及以上为左列活动头图与抽奖主面板、右列奖品/介绍/规则吸顶抽屉的双栏布局（默认展开、可折叠，悬停只高亮箭头按钮）；顶栏品牌使用与飞牛应用一致的应用图标。
 - 活动大屏 `/screen/:code?key=...` 自动切换倒计时阶段，实时展示参与人数与结果。
@@ -80,7 +80,7 @@ Get-ChildItem app\server,app\web -Recurse -Filter *.js | ForEach-Object { node -
 bash -n cmd/*
 ```
 
-源码和签名包发在 https://github.com/Contribuv/lottery（`main` 分支与 `v1.0.1` Release）。
+源码和签名包发在 https://github.com/Contribuv/lottery（`main` 分支与 `v1.0.2` Release；`v1.0.1` Release 保留历史包）。
 
 ## 本地开发
 
@@ -101,6 +101,13 @@ node ..\..\scripts\test-proxy.js
 
 
 ## 更新日志
+
+### v1.0.2（2026-12-24）
+
+- 总后台按飞牛 fnOS 官方应用样式重构：桌面端固定透明侧栏与 12px 圆角内容面板（内部滚动）、浅色工作区 `#f2f3f4` / 深色 `#0c0c0d`、主色 `#0066ff`，默认与「不覆盖」强调色映射飞牛蓝，选择其他强调色仍按全局外观生效；按钮、输入与下拉、卡片、表格、弹窗与 Toast 按官方实测尺寸与圆角统一，≤720px 放大触控尺寸，≤980px 退出窗口模式并使用整页滚动与抽屉。
+- 首访浮窗、使用说明与反馈建议文案更新：去除「第一版」旧称并统一称「用户」。
+- 合并重复的账号信息：移除顶栏管理员标识，账号信息只在侧栏底部展示一处（头像、用户名、UID 与「飞牛 fnOS 管理员」），移动端在抽屉内可见，顶栏只保留「外观」「刷新」。
+- 版本号升级至 1.0.2，保留 v1.0.1 Release 历史包。
 
 ### v1.0.1（2026-12-23）
 
