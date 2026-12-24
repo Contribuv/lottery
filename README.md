@@ -3,7 +3,7 @@
 飞牛 fnOS 上的抽奖与活动运营工具，应用标识 `com.haozi.lottery`。后端只用 Node.js 内置模块和 SQLite，前端是原生 HTML / CSS / JS，没有 npm 依赖，装了 `nodejs_v22` 就能跑。
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.2-blue" alt="version">
+  <img src="https://img.shields.io/badge/version-1.0.3-blue" alt="version">
   <img src="https://img.shields.io/badge/Node.js-22-green" alt="nodejs">
   <img src="https://img.shields.io/badge/JavaScript-ES2022-yellow" alt="javascript">
   <img src="https://img.shields.io/badge/database-SQLite-003B57" alt="sqlite">
@@ -80,7 +80,7 @@ Get-ChildItem app\server,app\web -Recurse -Filter *.js | ForEach-Object { node -
 bash -n cmd/*
 ```
 
-源码和签名包发在 https://github.com/Contribuv/lottery（`main` 分支与 `v1.0.2` Release；`v1.0.1` Release 保留历史包）。
+源码和签名包发在 https://github.com/Contribuv/lottery（`main` 分支与 `v1.0.3` Release；`v1.0.2`、`v1.0.1` Release 保留历史包）。
 
 ## 本地开发
 
@@ -101,6 +101,14 @@ node ..\..\scripts\test-proxy.js
 
 
 ## 更新日志
+
+### v1.0.3（2026-12-24）
+
+- 修复大转盘扇区未配置图片时把奖品名称首字绘制进扇区的问题：移除单字绘制与旧版礼物绘制，改为白底圆形徽章，按产品图（圆形裁切）、内置线性 SVG、谢谢参与礼物图标、无图占位图标四级渲染。
+- 转盘视觉升级：暖白外盘与刻度圈、主题色与浅色扇区交替、中心「抽奖」圆徽与顶部主题色简洁倒三角指针，去掉光晕与椭圆阴影并改用轻投影；奖品名称按视觉宽度均衡折行，并按扇区数量自适应字号。
+- 参与页顶栏的状态胶囊、活动码胶囊与外观按钮统一高度与胶囊圆角，外观按钮改为正圆。
+- 中奖结果卡信息区由零散胶囊标签改为两列信息格：中奖人（未中奖为参与人）、手机号、开奖时间通栏、领取方式、领取状态，左对齐小标签配加粗值。
+- 版本号升级至 1.0.3，保留 v1.0.2 与 v1.0.1 Release 历史包。
 
 ### v1.0.2（2026-12-24）
 

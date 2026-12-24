@@ -4,7 +4,8 @@
 
   const UI = window.NiuUI;
   const {
-    esc, qs, el, api, toast, openModal, confetti, icon, typeIcon, prizeGlyph, prizeIconId,
+    esc, qs, el, api, toast, openModal, confetti, icon, typeIcon, prizeIconId, prizeIconInfo,
+    assetUrl, hasPrizeImage,
     DELIVERY_MODE_LABELS, RECEIVE_METHOD_LABELS, CLAIM_STATUS_LABELS, prizeMarkup,
   } = UI;
 
@@ -44,11 +45,31 @@
   function every(ms, fn) { const id = setInterval(fn, ms); S.timers.push(id); return id; }
   function after(ms, fn) { const id = setTimeout(fn, ms); S.timeouts.push(id); return id; }
   function shareLink() { return location.origin + '/j/' + encodeURIComponent(CODE); }
-  function isLightColor(hex) {
-    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
-    if (!m) return false;
-    const v = parseInt(m[1], 16);
-    return 0.299 * ((v >> 16) & 255) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255) > 168;
+  function hexToRgb(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+    const v = m ? parseInt(m[1], 16) : 0;
+    return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+  }
+  function rgbToHex(r, g, b) {
+    const to2 = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+    return '#' + to2(r) + to2(g) + to2(b);
+  }
+  // 颜色混合：t 越大越接近 b
+  function mixHex(a, b, t) {
+    const x = hexToRgb(a), y = hexToRgb(b);
+    return rgbToHex(x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t);
+  }
+  function rgba(hex, alpha) {
+    const c = hexToRgb(hex);
+    return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + alpha + ')';
+  }
+  // 相对亮度：用于决定扇区文字取白色还是深色，保证对比度
+  function luminance(hex) {
+    const c = hexToRgb(hex).map((v) => {
+      const x = v / 255;
+      return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   }
   function clearPanelRuntime() {
     S.timers.forEach((id) => clearInterval(id));
@@ -775,12 +796,31 @@
         '<p class="result-desc">' + (win
           ? esc(prize.description || '好运连连！请按下方提示领取奖品。')
           : '很遗憾这次没有中奖，感谢你的参与，下次好运！') + '</p>' +
-        '<div class="result-meta">' +
-          '<span>' + icon('user', 13) + esc(me.name) + '</span>' +
-          '<span>' + icon('send', 13) + esc(me.phone) + '</span>' +
-          '<span>' + icon('clock', 13) + esc(UI.fmtDateTime(me.drawn_at)) + ' 开奖</span>' +
-          (win && me.delivery_mode_label ? '<span>' + icon(me.delivery_mode === 'onsite' ? 'store' : 'truck', 13) + esc(me.delivery_mode_label) + '</span>' : '') +
-          (win && claimLabel ? '<span>' + icon('check', 13) + esc(claimLabel) + '</span>' : '') +
+        '<div class="result-meta ' + (win ? 'is-win' : 'is-lose') + '">' +
+          '<div class="result-fact">' +
+            '<span class="fact-ico">' + icon('user', 14) + '</span>' +
+            '<span class="fact-text"><span class="fact-label">' + (win ? '中奖人' : '参与人') + '</span><b class="fact-value">' + esc(me.name) + '</b></span>' +
+          '</div>' +
+          '<div class="result-fact">' +
+            '<span class="fact-ico">' + icon('send', 14) + '</span>' +
+            '<span class="fact-text"><span class="fact-label">手机号</span><b class="fact-value">' + esc(me.phone) + '</b></span>' +
+          '</div>' +
+          '<div class="result-fact is-wide">' +
+            '<span class="fact-ico">' + icon('clock', 14) + '</span>' +
+            '<span class="fact-text"><span class="fact-label">开奖时间</span><b class="fact-value">' + esc(UI.fmtDateTime(me.drawn_at)) + '</b></span>' +
+          '</div>' +
+          (win && me.delivery_mode_label
+            ? '<div class="result-fact">' +
+                '<span class="fact-ico">' + icon(me.delivery_mode === 'onsite' ? 'store' : 'truck', 14) + '</span>' +
+                '<span class="fact-text"><span class="fact-label">领取方式</span><b class="fact-value">' + esc(me.delivery_mode_label) + '</b></span>' +
+              '</div>'
+            : '') +
+          (win && claimLabel
+            ? '<div class="result-fact">' +
+                '<span class="fact-ico">' + icon('check', 14) + '</span>' +
+                '<span class="fact-text"><span class="fact-label">领取状态</span><b class="fact-value">' + esc(claimLabel) + '</b></span>' +
+              '</div>'
+            : '') +
         '</div>' +
         (win ? claimSectionHtml(me) : '') +
         '<div class="result-actions">' +
@@ -881,76 +921,129 @@
         sectors.push({
           prizeId: p.id,
           name: p.name,
-          // 图标标识用于定位扇区；无图标奖品不绘制图标位，仅居中显示名称
+          // 图标标识用于定位扇区；新数据为内置图标键，旧数据为历史标识
           iconId: prizeIconId(p.icon),
-          glyph: prizeGlyph(p.icon, ''),
+          // 绘制素材：自定义图片优先，其次内置线性图标；都没有时画“无图片”占位图标，转盘不再绘制单字
+          iconKey: prizeIconInfo(p.icon).key,
+          image: hasPrizeImage(p) ? assetUrl(p.image) : '',
           is_thanks: false,
         });
       }
     });
     const thanks = prizes.find((p) => p.is_thanks);
-    if (thanks) sectors.push({ name: thanks.name || '谢谢参与', iconId: '', glyph: '', is_thanks: true });
-    else sectors.push({ name: '谢谢参与', iconId: '', glyph: '', is_thanks: true, virtual: true });
+    if (thanks) sectors.push({ name: thanks.name || '谢谢参与', iconId: '', iconKey: '', image: '', is_thanks: true });
+    else sectors.push({ name: '谢谢参与', iconId: '', iconKey: '', image: '', is_thanks: true, virtual: true });
     return sectors;
   }
 
-  // 在转盘扇区绘制线性礼物盒图标（“谢谢参与”统一用礼物图标，不再显示单字）
-  function drawWheelGift(ctx, x, y, s) {
-    const w = s, h = s * 0.88;
-    const left = x - w / 2, top = y - h / 2;
-    ctx.save();
-    ctx.strokeStyle = ctx.fillStyle;
-    ctx.lineWidth = Math.max(1.3, s * 0.085);
-    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    ctx.strokeRect(left + w * 0.12, top + h * 0.42, w * 0.76, h * 0.52);
-    ctx.strokeRect(left, top + h * 0.22, w, h * 0.24);
-    ctx.beginPath(); ctx.moveTo(x, top + h * 0.22); ctx.lineTo(x, top + h * 0.94); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x, top + h * 0.22);
-    ctx.bezierCurveTo(x - w * 0.4, top - h * 0.16, x - w * 0.52, top + h * 0.2, x, top + h * 0.22);
-    ctx.moveTo(x, top + h * 0.22);
-    ctx.bezierCurveTo(x + w * 0.4, top - h * 0.16, x + w * 0.52, top + h * 0.2, x, top + h * 0.22);
-    ctx.stroke();
-    ctx.restore();
+  // 转盘画布图片缓存：奖品图与线性图标按地址加载，就绪后触发重绘
+  const WHEEL_IMG_CACHE = new Map();
+  function wheelImage(src, onReady) {
+    let entry = WHEEL_IMG_CACHE.get(src);
+    if (!entry) {
+      entry = { img: new Image(), state: 'loading', waiters: new Set() };
+      WHEEL_IMG_CACHE.set(src, entry);
+      const settle = (state) => {
+        if (entry.state !== 'loading') return;
+        entry.state = state;
+        const fns = Array.from(entry.waiters);
+        entry.waiters.clear();
+        fns.forEach((fn) => { try { fn(); } catch (_) {} });
+      };
+      entry.img.onload = () => settle(entry.img.naturalWidth > 0 ? 'ready' : 'error');
+      entry.img.onerror = () => settle('error');
+      entry.img.src = src;
+      if (entry.img.complete && entry.img.naturalWidth > 0) settle('ready');
+    }
+    if (entry.state === 'loading' && typeof onReady === 'function') entry.waiters.add(onReady);
+    return entry;
   }
 
-  // 转盘扇区文字折行：中文按字折行，英文/数字按单词折行，超出部分加省略号
-  function wrapLabel(name, maxChars, maxLines) {
+  // 内置线性 SVG 图标转画布可用的 data URL，并替换描边颜色
+  const WHEEL_SVG_CACHE = new Map();
+  function wheelIconSrc(key, color) {
+    const id = key + '|' + color;
+    if (WHEEL_SVG_CACHE.has(id)) return WHEEL_SVG_CACHE.get(id);
+    const raw = UI.icon(key, 64)
+      .replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')
+      .replace(/currentColor/g, color);
+    const src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(raw);
+    WHEEL_SVG_CACHE.set(id, src);
+    return src;
+  }
+
+  // 转盘扇区文字折行：中文逐字、英文与数字按单词，宽度以中文字宽为 1 个单位估算
+  function wrapLabel(name, maxUnits, maxLines) {
     const s = String(name || '').trim();
-    if (!s || maxChars <= 0 || maxLines <= 0) return [];
-    const isCjk = /[\u3400-\u9fff\uf900-\ufaff]/.test(s);
-    const tokens = isCjk ? Array.from(s) : s.split(/\s+/).filter(Boolean);
+    if (!s || maxUnits <= 0 || maxLines <= 0) return [];
+    const CJK_RX = /[\u3400-\u9fff\uf900-\ufaff]/;
+    const charW = (ch) => (CJK_RX.test(ch) ? 1 : 0.56);
+    const textW = (str) => Array.from(str).reduce((sum, ch) => sum + charW(ch), 0);
+    if (textW(s) <= maxUnits + 0.01) return [s];
+
+    // 拆分折行单元：中文每字一项，英文/数字按单词一项，并记录前面是否带空格
+    const parts = s.match(/[\u3400-\u9fff\uf900-\ufaff]|[^\s\u3400-\u9fff\uf900-\ufaff]+|\s+/g) || [];
+    const tokens = [];
+    let sep = false;
+    parts.forEach((part) => {
+      if (/^\s+$/.test(part)) { sep = tokens.length > 0; return; }
+      tokens.push({ text: part, w: textW(part), sep });
+      sep = false;
+    });
+    const joinTokens = (list) => list.map((t, i) => (i > 0 && t.sep ? ' ' : '') + t.text).join('');
+    const widthOf = (list) => list.reduce((sum, t, i) => sum + t.w + (i > 0 && t.sep ? 0.5 : 0), 0);
+
+    // 整名能在两行内放下时，在接近一半宽度的位置均衡折成两行
+    if (maxLines >= 2 && textW(s) <= maxUnits * 2 + 0.5) {
+      const half = textW(s) / 2;
+      let cut = -1;
+      let bestDiff = Infinity;
+      for (let i = 1; i < tokens.length; i++) {
+        const w1 = widthOf(tokens.slice(0, i));
+        const w2 = widthOf(tokens.slice(i));
+        if (w1 > maxUnits + 0.01 || w2 > maxUnits + 0.01) continue;
+        const diff = Math.abs(w1 - half);
+        if (diff < bestDiff) { bestDiff = diff; cut = i; }
+      }
+      if (cut > 0) return [joinTokens(tokens.slice(0, cut)), joinTokens(tokens.slice(cut))];
+    }
+
+    // 贪心折行；超过最大行数时截断末行并加省略号
     const lines = [];
-    let cur = '';
-    for (let ti = 0; ti < tokens.length; ti++) {
-      const tok = tokens[ti];
-      const tokArr = Array.from(tok);
-      if (!isCjk && tokArr.length > maxChars) {
-        if (cur) { lines.push(cur); cur = ''; }
-        for (let k = 0; k < tokArr.length; k += maxChars) lines.push(tokArr.slice(k, k + maxChars).join(''));
-        continue;
+    let cur = [];
+    let curW = 0;
+    tokens.forEach((t) => {
+      const add = t.w + (cur.length && t.sep ? 0.5 : 0);
+      if (cur.length && curW + add > maxUnits + 0.01) {
+        lines.push(cur);
+        cur = [];
+        curW = 0;
       }
-      const sep = !isCjk && cur ? 1 : 0;
-      if (Array.from(cur).length + sep + tokArr.length <= maxChars) {
-        cur = cur ? (isCjk ? cur + tok : cur + ' ' + tok) : tok;
-      } else {
-        if (cur) lines.push(cur);
-        cur = tok;
-      }
+      curW += t.w + (cur.length && t.sep ? 0.5 : 0);
+      cur.push(t);
+    });
+    if (cur.length) lines.push(cur);
+    const rendered = lines.map(joinTokens);
+    if (rendered.length <= maxLines) return rendered;
+    const out = rendered.slice(0, maxLines - 1);
+    const rest = rendered.slice(maxLines - 1).join(' ');
+    let trimmed = '';
+    let w = 0;
+    for (const ch of Array.from(rest)) {
+      const cw = charW(ch);
+      if (w + cw > maxUnits - 0.75) break;
+      trimmed += ch; w += cw;
     }
-    if (cur) lines.push(cur);
-    if (lines.length > maxLines) {
-      const out = lines.slice(0, maxLines);
-      const last = Array.from(out[maxLines - 1]);
-      out[maxLines - 1] = last.slice(0, Math.max(1, maxChars - 1)).join('') + '…';
-      return out;
-    }
-    return lines;
+    out.push((trimmed || Array.from(rest)[0] || '') + '…');
+    return out;
   }
 
   function createWheel(canvas, sectors) {
     const theme = S.event.theme || 'red';
     const colors = UI.THEME_COLORS[theme] || UI.THEME_COLORS.red;
-    const palette = colors.wheel;
+    const main = colors.main || '#d7262e';
+    const deep = colors.deep || main;
+    const TAU = Math.PI * 2;
     const W = { sectors, rotation: 0, spinning: false, size: 0, dpr: 1, ctx: null };
 
     W.resize = function () {
@@ -967,6 +1060,49 @@
       W.ctx = canvas.getContext('2d');
     };
 
+    const redraw = () => { if (W.ctx) W.draw(); };
+
+    // 扇区徽章：奖品图片优先，其次内置线性图标；都没有时画“无图片”占位图标
+    function drawBadge(ctx, sec, x, y, r) {
+      ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(48, 30, 18, 0.08)'; ctx.stroke();
+
+      let kind = '';
+      let entry = null;
+      if (sec.image) {
+        const e = wheelImage(sec.image, redraw);
+        if (e.state === 'ready') { kind = 'photo'; entry = e; }
+        else if (e.state === 'loading') kind = 'pending';
+      }
+      if (!kind) {
+        const src = sec.iconKey ? wheelIconSrc(sec.iconKey, deep)
+          : sec.is_thanks ? wheelIconSrc('gift', deep)
+          : wheelIconSrc('imageOff', '#a39488');
+        const e = wheelImage(src, redraw);
+        if (e.state === 'ready') { kind = 'icon'; entry = e; }
+        else if (e.state === 'loading') kind = 'pending';
+      }
+      if (!entry) return;
+
+      ctx.save();
+      ctx.beginPath(); ctx.arc(x, y, r - 1, 0, TAU); ctx.clip();
+      if (kind === 'photo') {
+        const img = entry.img;
+        const nw = img.naturalWidth || img.width, nh = img.naturalHeight || img.height;
+        if (nw > 0 && nh > 0) {
+          const d = (r - 1) * 2;
+          const scale = Math.max(d / nw, d / nh);
+          const sw = d / scale, sh = d / scale;
+          ctx.drawImage(img, (nw - sw) / 2, (nh - sh) / 2, sw, sh, x - r + 1, y - r + 1, d, d);
+        }
+      } else {
+        const s = r * 1.34;
+        ctx.drawImage(entry.img, x - s / 2, y - s / 2, s, s);
+      }
+      ctx.restore();
+    }
+
     W.draw = function () {
       const ctx = W.ctx;
       if (!ctx) return;
@@ -974,136 +1110,139 @@
       ctx.setTransform(W.dpr, 0, 0, W.dpr, 0, 0);
       ctx.clearRect(0, 0, size, size);
       const cx = size / 2, cy = size / 2;
-      const R = size / 2 - 19;
-      const RING = 12;
-      const n = W.sectors.length;
-      const arc = Math.PI * 2 / n;
+      const RIM = 9;
+      const RP = size / 2 - 18;
+      const R = RP - RIM;
+      const n = Math.max(1, W.sectors.length);
+      const arc = TAU / n;
+      const CREAM = '#fffaf4';
+      const DARK = '#33241b';
+      const odd = n % 2 === 1;
+      const tint1 = mixHex(main, CREAM, 0.88);
+      const tint2 = mixHex(main, CREAM, 0.70);
+      const tint3 = mixHex(main, CREAM, 0.60);
+      const fillOf = (i) => {
+        if (!odd) return i % 2 === 0 ? main : tint1;
+        if (i === n - 1 && n % 3 === 1) return tint3;
+        return i % 3 === 0 ? main : i % 3 === 1 ? tint1 : tint2;
+      };
 
-      // 金属外环（金色渐变 + 投影）
-      const ring = ctx.createLinearGradient(0, 0, size, size);
-      ring.addColorStop(0, '#fff4cc'); ring.addColorStop(0.26, '#f2bb42');
-      ring.addColorStop(0.5, '#ffe9a6'); ring.addColorStop(0.74, '#d99a26');
-      ring.addColorStop(1, '#b5770d');
+      // 1. 外盘：暖白底盘 + 柔和投影
       ctx.save();
-      ctx.shadowColor = 'rgba(60, 32, 8, .32)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4;
-      ctx.beginPath(); ctx.arc(cx, cy, R + RING, 0, Math.PI * 2);
-      ctx.fillStyle = ring; ctx.fill();
+      ctx.shadowColor = 'rgba(48, 30, 18, 0.20)';
+      ctx.shadowBlur = 16; ctx.shadowOffsetY = 6;
+      ctx.beginPath(); ctx.arc(cx, cy, RP, 0, TAU);
+      ctx.fillStyle = CREAM; ctx.fill();
       ctx.restore();
-      // 外环描边与内沿高光
-      ctx.beginPath(); ctx.arc(cx, cy, R + RING, 0, Math.PI * 2);
-      ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(120, 72, 8, .45)'; ctx.stroke();
-      ctx.beginPath(); ctx.arc(cx, cy, R + RING - 3, 0, Math.PI * 2);
-      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255, 255, 255, .6)'; ctx.stroke();
-      // 外环灯珠
-      const bulbs = Math.max(12, n * 2);
-      const br = Math.max(1.6, size * 0.0058);
-      for (let i = 0; i < bulbs; i++) {
-        const a = (Math.PI * 2 / bulbs) * i - Math.PI / 2;
-        const bx = cx + Math.cos(a) * (R + RING / 2);
-        const by = cy + Math.sin(a) * (R + RING / 2);
-        ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2);
-        ctx.fillStyle = i % 2 === 0 ? '#fffdf2' : 'rgba(255, 246, 214, .55)';
-        ctx.fill();
+      ctx.beginPath(); ctx.arc(cx, cy, RP, 0, TAU);
+      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(48, 30, 18, 0.10)'; ctx.stroke();
+
+      // 2. 外圈刻度：每 6 度细刻度，每 30 度主刻度
+      for (let deg = 0; deg < 360; deg += 6) {
+        const a = (deg * Math.PI) / 180 - Math.PI / 2;
+        const major = deg % 30 === 0;
+        const r0 = R + 1.5;
+        const r1 = R + (major ? 6.6 : 4.2);
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+        ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+        ctx.lineWidth = major ? 1.6 : 1;
+        ctx.strokeStyle = major ? 'rgba(70, 52, 38, 0.42)' : 'rgba(70, 52, 38, 0.20)';
+        ctx.stroke();
       }
 
       ctx.save();
       ctx.translate(cx, cy);
 
-      // 扇区底盘
-      ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fillStyle = '#fffaf0'; ctx.fill();
-
-      // 扇区底色 + 放射高光 + 分割线
+      // 3. 扇区底色：偶数扇区主题色与浅色交替，奇数扇区三色循环避免首尾同色
       for (let i = 0; i < n; i++) {
         const start = -Math.PI / 2 - arc / 2 + i * arc + W.rotation;
-        ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, start, start + arc); ctx.closePath();
-        ctx.fillStyle = palette[i % palette.length]; ctx.fill();
-        const glow = ctx.createRadialGradient(0, 0, R * 0.12, 0, 0, R);
-        glow.addColorStop(0, 'rgba(255, 255, 255, .28)');
-        glow.addColorStop(0.5, 'rgba(255, 255, 255, 0)');
-        glow.addColorStop(1, 'rgba(0, 0, 0, .1)');
-        ctx.fillStyle = glow; ctx.fill();
-        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(start) * R, Math.sin(start) * R);
-        ctx.strokeStyle = 'rgba(255, 255, 255, .6)'; ctx.lineWidth = 1.4; ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, R, start, start + arc);
+        ctx.closePath();
+        ctx.fillStyle = fillOf(i);
+        ctx.fill();
       }
-      // 白色内圈与细描边
-      ctx.beginPath(); ctx.arc(0, 0, R - 1.5, 0, Math.PI * 2);
-      ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(255, 255, 255, .92)'; ctx.stroke();
-      ctx.beginPath(); ctx.arc(0, 0, R - 3.6, 0, Math.PI * 2);
-      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(120, 72, 8, .2)'; ctx.stroke();
+      // 扇区之间留暖白细缝
+      for (let i = 0; i < n; i++) {
+        const a = -Math.PI / 2 - arc / 2 + i * arc + W.rotation;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * R, Math.sin(a) * R);
+        ctx.lineWidth = 2; ctx.strokeStyle = CREAM; ctx.stroke();
+      }
+      ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU);
+      ctx.lineWidth = 2; ctx.strokeStyle = CREAM; ctx.stroke();
 
-      // 扇区文字与图标
-      const ns = n <= 6 ? { icon: 22, font: 13, chars: 6, lines: 2 }
-        : n <= 10 ? { icon: 17, font: 11.5, chars: 4, lines: 2 }
-        : n <= 16 ? { icon: 13, font: 10, chars: 2, lines: 2 }
-        : { icon: 10, font: 0, chars: 0, lines: 0 };
+      // 4. 图标徽章与切向文字：徽章靠内，文字靠外
+      let badgeR, iconR, labelR, font, chars, lines;
+      if (n <= 6) { badgeR = R * 0.125; iconR = R * 0.54; labelR = R * 0.795; font = Math.max(11.5, R * 0.078); chars = 7.2; lines = 2; }
+      else if (n <= 8) { badgeR = R * 0.105; iconR = R * 0.55; labelR = R * 0.80; font = Math.max(10.5, R * 0.068); chars = 6.4; lines = 2; }
+      else if (n <= 12) { badgeR = R * 0.088; iconR = R * 0.57; labelR = R * 0.80; font = Math.max(10, R * 0.062); chars = 5.4; lines = 2; }
+      else if (n <= 16) { badgeR = R * 0.07; iconR = R * 0.60; labelR = R * 0.80; font = Math.max(8.5, R * 0.050); chars = 3.4; lines = 2; }
+      else { badgeR = R * 0.05; iconR = R * 0.62; labelR = 0; font = 0; chars = 0; lines = 0; }
+      const lineH = font > 0 ? font + 2.5 : 0;
+
       for (let i = 0; i < n; i++) {
         const sec = W.sectors[i];
-        const color = palette[i % palette.length];
+        const fill = fillOf(i);
+        const ink = luminance(fill) <= 0.183 ? '#ffffff' : DARK;
         const mid = -Math.PI / 2 + i * arc + W.rotation;
-        const tx = Math.cos(mid) * R * 0.62, ty = Math.sin(mid) * R * 0.62;
-        const lines = wrapLabel(sec.name, ns.chars, ns.lines);
-        const lineH = ns.font + 3;
-        const light = isLightColor(color);
-        ctx.save();
-        ctx.translate(tx, ty);
-        ctx.rotate(mid + Math.PI / 2);
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.shadowColor = light ? 'rgba(255, 255, 255, .4)' : 'rgba(0, 0, 0, .28)';
-        ctx.shadowBlur = 2; ctx.shadowOffsetY = 1;
-        const showGlyph = sec.is_thanks || !!sec.glyph;
-        const iconH = showGlyph ? ns.icon : 0;
-        const totalH = iconH + (lines.length ? (showGlyph ? 4 : 0) + lines.length * lineH : 0);
-        let y = -totalH / 2;
-        ctx.fillStyle = light ? '#4a2606' : '#ffffff';
-        ctx.font = '700 ' + ns.icon + 'px "PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif';
-        if (showGlyph) {
-          if (sec.is_thanks) drawWheelGift(ctx, 0, y + ns.icon / 2, ns.icon);
-          else ctx.fillText(sec.glyph, 0, y + ns.icon / 2);
-          y += ns.icon + 4;
+
+        drawBadge(ctx, sec, Math.cos(mid) * iconR, Math.sin(mid) * iconR, badgeR);
+
+        if (font > 0) {
+          const rows = wrapLabel(sec.name, chars, lines);
+          if (rows.length) {
+            ctx.save();
+            ctx.translate(Math.cos(mid) * labelR, Math.sin(mid) * labelR);
+            ctx.rotate(mid + Math.PI / 2);
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = ink;
+            ctx.font = '600 ' + font.toFixed(1) + 'px "PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif';
+            rows.forEach((ln, j) => {
+              ctx.fillText(ln, 0, (j - (rows.length - 1) / 2) * lineH);
+            });
+            ctx.restore();
+          }
         }
-        if (lines.length) {
-          ctx.fillStyle = light ? '#4a2606' : '#ffffff';
-          ctx.font = '800 ' + ns.font + 'px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
-          lines.forEach((ln, j) => ctx.fillText(ln, 0, y + lineH * j + lineH / 2 - 1));
-        }
-        ctx.restore();
       }
 
-      // 中心轴：白底金边圆盘
-      const hubR = Math.max(30, R * 0.24);
+      // 5. 中心轴帽：暖白压环 + 主题色实心圆 + 无衬线粗体“抽奖”
+      const hubR = Math.max(34, R * 0.25);
       ctx.save();
-      ctx.shadowColor = 'rgba(60, 32, 8, .3)'; ctx.shadowBlur = 9; ctx.shadowOffsetY = 4;
-      ctx.beginPath(); ctx.arc(0, 0, hubR, 0, Math.PI * 2); ctx.fillStyle = '#fffdf8'; ctx.fill();
+      ctx.shadowColor = 'rgba(48, 30, 18, 0.22)';
+      ctx.shadowBlur = 10; ctx.shadowOffsetY = 4;
+      ctx.beginPath(); ctx.arc(0, 0, hubR + 5, 0, TAU);
+      ctx.fillStyle = CREAM; ctx.fill();
       ctx.restore();
-      const hubBg = ctx.createRadialGradient(-hubR * 0.3, -hubR * 0.42, 2, 0, 0, hubR);
-      hubBg.addColorStop(0, '#ffffff'); hubBg.addColorStop(0.66, '#fffaf0'); hubBg.addColorStop(1, '#ffeac4');
-      ctx.beginPath(); ctx.arc(0, 0, hubR, 0, Math.PI * 2); ctx.fillStyle = hubBg; ctx.fill();
-      ctx.lineWidth = Math.max(3, hubR * 0.15); ctx.strokeStyle = colors.main || '#d7262e'; ctx.stroke();
-      ctx.beginPath(); ctx.arc(0, 0, hubR - 7, 0, Math.PI * 2);
-      ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(120, 72, 8, .24)'; ctx.stroke();
-      ctx.fillStyle = colors.deep || '#9e161d';
-      ctx.font = '900 ' + Math.round(hubR * 0.58) + 'px "STKaiti","KaiTi","PingFang SC","Microsoft YaHei",serif';
+      ctx.beginPath(); ctx.arc(0, 0, hubR, 0, TAU);
+      ctx.fillStyle = main; ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, hubR - 4, 0, TAU);
+      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)'; ctx.stroke();
+      ctx.fillStyle = luminance(main) <= 0.183 ? '#ffffff' : DARK;
+      ctx.font = '700 ' + Math.round(hubR * 0.56) + 'px "PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('抽奖', 0, 2);
+      ctx.fillText('抽奖', 0, 1);
 
-      // 顶部指针：金色水滴形 + 宝石
+      // 6. 顶部指针：主题色简洁倒三角
+      const baseY = -(R + RIM - 2);
+      const tipY = -(R - 7);
       ctx.save();
-      ctx.shadowColor = 'rgba(60, 32, 8, .35)'; ctx.shadowBlur = 7; ctx.shadowOffsetY = 3;
+      ctx.shadowColor = 'rgba(48, 30, 18, 0.22)';
+      ctx.shadowBlur = 5; ctx.shadowOffsetY = 2;
       ctx.beginPath();
-      ctx.moveTo(0, -(R + 17));
-      ctx.lineTo(-13, -(R + 1));
-      ctx.lineTo(-6.5, -(R - 13));
-      ctx.lineTo(6.5, -(R - 13));
-      ctx.lineTo(13, -(R + 1));
+      ctx.moveTo(0, tipY);
+      ctx.lineTo(-10, baseY);
+      ctx.lineTo(10, baseY);
       ctx.closePath();
-      const pg = ctx.createLinearGradient(0, -(R + 17), 0, -(R - 13));
-      pg.addColorStop(0, '#fff8e2'); pg.addColorStop(0.48, '#ffd970'); pg.addColorStop(1, '#e3a021');
-      ctx.fillStyle = pg; ctx.fill();
-      ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.strokeStyle = colors.deep || '#9e161d'; ctx.stroke();
+      ctx.fillStyle = main;
+      ctx.strokeStyle = main;
+      ctx.lineWidth = 2; ctx.lineJoin = 'round';
+      ctx.fill(); ctx.stroke();
       ctx.restore();
-      ctx.beginPath(); ctx.arc(0, -(R - 2), Math.max(3.2, size * 0.013), 0, Math.PI * 2);
-      ctx.fillStyle = colors.main || '#d7262e'; ctx.fill();
-      ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(255, 255, 255, .88)'; ctx.stroke();
 
       ctx.restore();
     };

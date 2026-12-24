@@ -79,11 +79,12 @@ body.join {
   object-fit: contain;
 }
 .join-top-right { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; margin-left: auto; }
-.join-theme-btn.btn-icon { flex: 0 0 auto; width: 34px; height: 34px; min-height: 34px; padding: 0; border-radius: 10px; }
+/* 顶栏右侧三枚控件统一 34px 高与胶囊圆角，外观按钮为正圆，与状态、活动码形状一致 */
+.join-theme-btn.btn-icon { flex: 0 0 auto; width: 34px; height: 34px; min-height: 34px; padding: 0; border-radius: 999px; }
 .status-pill {
   display: inline-flex; align-items: center; gap: 5px;
-  height: 30px;
-  padding: 0 9px;
+  height: 34px;
+  padding: 0 10px;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--soft-bg);
@@ -104,13 +105,13 @@ body.join {
 .status-pill.st-settled i { background: var(--gold); }
 .join-code {
   border: 1px solid var(--line-2);
-  min-height: 30px;
+  min-height: 34px;
   cursor: pointer;
   background: var(--card);
   color: var(--ink-2);
   font-weight: 600;
   font-size: 11.5px;
-  padding: 4px 9px;
+  padding: 5px 12px;
   border-radius: 999px;
   transition: background-color var(--dur) ease, color var(--dur) ease, border-color var(--dur) ease;
 }
@@ -319,34 +320,11 @@ body.join {
   margin: 0 -2px 12px;
   padding: 8px 0 6px;
 }
-.wheel-stage::before {
-  content: "";
-  position: absolute;
-  left: 50%; top: 50%;
-  width: min(92%, 344px);
-  aspect-ratio: 1;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--theme) 24%, transparent) 0%, transparent 66%);
-  filter: blur(3px);
-  pointer-events: none;
-}
-.wheel-stage::after {
-  content: "";
-  position: absolute;
-  left: 50%; bottom: 2px;
-  width: 58%; height: 16px;
-  transform: translateX(-50%);
-  border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(16, 24, 40, 0.18) 0%, transparent 72%);
-  pointer-events: none;
-}
 .wheel-canvas {
   position: relative;
-  z-index: 1;
   display: block;
   max-width: 100%;
-  filter: drop-shadow(0 12px 20px rgba(16, 24, 40, 0.18));
+  filter: drop-shadow(0 6px 14px rgba(48, 30, 18, 0.12));
   touch-action: manipulation;
 }
 
@@ -555,19 +533,42 @@ body.join {
 .result-level { margin-top: 8px; }
 .result-level .badge { font-size: 12.5px; padding: 2px 10px; }
 .result-desc { margin: 9px auto 0; max-width: 320px; font-size: 13px; line-height: 1.7; color: var(--ink-2); overflow-wrap: anywhere; }
+/* 结果信息：两列信息格左对齐排布，开奖时间通栏，避免胶囊零散堆叠 */
 .result-meta {
-  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
-  margin-top: 13px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 14px;
+  text-align: left;
 }
-.result-meta span {
-  display: inline-flex; align-items: center; gap: 4px;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: var(--card-2);
+.result-fact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card) 82%, transparent);
   border: 1px solid var(--line);
-  font-size: 11.5px; font-weight: 500; color: var(--ink-2);
 }
-.result-meta svg { width: 13px; height: 13px; color: var(--muted); flex: 0 0 auto; }
+.result-fact.is-wide { grid-column: 1 / -1; }
+.result-meta.is-win .result-fact { border-color: color-mix(in srgb, var(--gold) 26%, var(--line)); }
+.result-fact .fact-ico {
+  flex: 0 0 auto;
+  width: 28px; height: 28px;
+  display: grid; place-items: center;
+  border-radius: 9px;
+  background: var(--soft-bg);
+  color: var(--ink-2);
+}
+.result-meta.is-win .result-fact .fact-ico {
+  background: color-mix(in srgb, var(--gold) 18%, var(--card));
+  color: var(--gold-text);
+}
+.result-fact .fact-ico svg { width: 14px; height: 14px; }
+.result-fact .fact-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; line-height: 1.3; }
+.result-fact .fact-label { font-size: 10.5px; font-weight: 500; color: var(--muted); letter-spacing: 0.2px; }
+.result-fact .fact-value { font-size: 12.5px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .result-actions { display: flex; justify-content: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
 .result-actions .btn { border-radius: 999px; }
 
@@ -963,9 +964,9 @@ body.join {
   .app-brand { gap: 10px; }
   .app-brand .app-logo { width: 34px; height: 34px; }
   .join-top-right { gap: 10px; }
-  .status-pill { height: 32px; padding: 0 12px; gap: 6px; font-size: 12.5px; }
-  .join-code { min-height: 32px; padding: 5px 12px; font-size: 12.5px; }
-  .join-theme-btn.btn-icon { width: 38px; height: 38px; min-height: 38px; border-radius: 11px; }
+  .status-pill { height: 36px; padding: 0 13px; gap: 6px; font-size: 12.5px; }
+  .join-code { min-height: 36px; padding: 5px 13px; font-size: 12.5px; }
+  .join-theme-btn.btn-icon { width: 36px; height: 36px; min-height: 36px; border-radius: 999px; }
 
   /* 主体：解除手机壳内滚动，页面自然滚动 */
   .join-main {
@@ -1030,7 +1031,6 @@ body.join {
   .cd-sep { font-size: 26px; margin-top: 24px; }
   .cd-card .play-head h2 { font-size: 22px; }
   .wheel-stage { padding: 10px 0 8px; margin-bottom: 14px; }
-  .wheel-stage::before { width: min(92%, 400px); }
   .scratch-stage { padding: 8px 0 22px; }
   .scratch-card { width: min(100%, 480px); }
 
