@@ -1059,6 +1059,15 @@ html[data-mode="dark"] .theme-swatch-dot { border-color: rgba(255, 255, 255, 0.2
 @keyframes toastIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 
 /* ---------- 窄屏与触控适配 ---------- */
+/* 320px 极窄屏外观模式三段按钮紧凑排布，避免「跟随系统」折行 */
+@media (max-width: 360px) {
+  .theme-seg { gap: 6px; }
+  .theme-seg-btn { gap: 4px; padding: 8px 4px; font-size: 12px; white-space: nowrap; }
+}
+/* 平板与手机：输入控件字号统一 16px，避免 iOS 聚焦时页面自动放大 */
+@media (max-width: 900px) {
+  .input, .select, .textarea, .table-tools .input, .table-tools .select { font-size: 16px; }
+}
 @media (max-width: 720px) {
   .card { padding: 16px; }
   .btn { min-height: 40px; padding: 8px 14px; }

@@ -2589,7 +2589,7 @@
             <h3>欢迎使用「抽奖活动」</h3>
             <p>用户、活动、中奖收货与反向代理设置，都在这一个后台里。</p>
           </div>
-          <span class="badge badge-theme">v${esc((S.meta && S.meta.version) || '1.0.3')}</span>
+          <span class="badge badge-theme">v${esc((S.meta && S.meta.version) || '1.0.4')}</span>
         </div>
         <div class="welcome-list">
           <div class="welcome-item">
@@ -2643,7 +2643,7 @@
     const mainPort = Number(m.http_port) || 16689;
     const defaultPort = Number(m.proxy_port_default) || 16688;
     const gatewayPrefix = P;
-    const version = m.version || '1.0.3';
+    const version = m.version || '1.0.4';
     const nginxConf = [
       'server {',
       '    listen 443 ssl;',
@@ -2813,7 +2813,7 @@
     const m = S.meta || {};
     const gatewayPrefix = P;
     const info = [
-      `应用版本：v${m.version || '1.0.3'}（当前版本）`,
+      `应用版本：v${m.version || '1.0.4'}（当前版本）`,
       `运行模式：${m.is_fnos ? '飞牛 fnOS' : '独立运行 / 开发环境'}`,
       `主服务端口：${m.http_port || '—'}`,
       `网关前缀：${gatewayPrefix}`,

@@ -1022,6 +1022,13 @@
         tabBtns[k].classList.toggle('active', on);
         tabBtns[k].setAttribute('aria-selected', on ? 'true' : 'false');
       });
+      // 窄屏标签栏可横向滑动：切换或深链进入时把激活标签滚入可视区域
+      if (tabBtns[name] && tabBar.scrollWidth > tabBar.clientWidth) {
+        const br = tabBtns[name].getBoundingClientRect();
+        const tr = tabBar.getBoundingClientRect();
+        if (br.left < tr.left) tabBar.scrollLeft -= (tr.left - br.left) + 8;
+        else if (br.right > tr.right) tabBar.scrollLeft += (br.right - tr.right) + 8;
+      }
       if (updateHash) {
         const h = `#/events/${ev.id}${name === 'overview' ? '' : '?tab=' + name}`;
         if (location.hash !== h) history.replaceState(null, '', h);

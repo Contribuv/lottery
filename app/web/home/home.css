@@ -88,7 +88,7 @@ main { overflow-x: hidden; }
   flex: 1 1 auto;
   min-width: 0;
   height: 46px;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 500;
   letter-spacing: 1.5px;
   font-family: var(--font-mono);
@@ -302,6 +302,8 @@ main { overflow-x: hidden; }
   .hero-preview { justify-self: start; }
   .type-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .flow-grid { grid-template-columns: 1fr; }
+  /* 平板触控导航链接补足 44px 点击高度；≤600 隐藏文字链接的规则仍在其后生效 */
+  .home-links > a:not(.btn) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; }
 }
 @media (max-width: 600px) {
   .home-nav-inner { padding: 0 16px; height: 56px; }

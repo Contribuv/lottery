@@ -18,7 +18,7 @@ body.merchant { background: var(--bg); }
   border-radius: 10px;
   box-shadow: var(--shadow);
 }
-.auth-brand { margin-bottom: 20px; }
+.auth-brand { min-height: 40px; padding: 8px 0; margin-bottom: 12px; }
 .auth-card h1 { font-size: 20px; font-weight: 600; line-height: 1.4; margin-bottom: 6px; color: var(--ink); }
 .auth-desc { margin-bottom: 18px; font-size: 13px; line-height: 1.65; }
 .auth-card .field:last-of-type { margin-bottom: 18px; }
@@ -41,12 +41,16 @@ body.merchant { background: var(--bg); }
   font-size: 12.5px;
   color: var(--muted);
 }
-.auth-foot a { font-weight: 500; padding: 2px 0; }
+.auth-foot a { font-weight: 500; display: inline-flex; align-items: center; min-height: 40px; padding: 0 4px; margin: 0 -4px; }
 .auth-foot a:hover { color: var(--brand); }
 
 .auth-foot-links { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .auth-theme-link {
-  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 4px;
+  margin: 0 -4px;
   border: 0;
   background: transparent;
   color: var(--brand-deep);
@@ -330,7 +334,7 @@ body.merchant { background: var(--bg); }
   margin: 4px 0 10px;
 }
 .sec-bar h3 { font-size: 15px; font-weight: 600; color: var(--ink); }
-.sec-bar a { font-size: 12.5px; font-weight: 500; color: var(--muted); padding: 2px 0; }
+.sec-bar a { display: inline-flex; align-items: center; min-height: 40px; padding: 9px 6px; margin: -9px -6px -9px 0; font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .sec-bar a:hover { color: var(--brand-deep); }
 
 /* ---------- 活动卡片 ---------- */
@@ -949,7 +953,7 @@ button.mini-stat:focus-visible { outline: 2px solid var(--focus-ring); outline-o
     transition: opacity .26s ease;
   }
   .ms-shell.nav-open .ms-nav-scrim { opacity: 1; pointer-events: auto; }
-  .ms-brand { padding: 6px 40px 6px 6px; flex: 0 0 auto; }
+  .ms-brand { padding: 6px 40px 6px 6px; flex: 0 0 auto; min-height: 44px; align-items: center; }
   .ms-brand-text { flex-direction: row; align-items: center; gap: 6px; }
   .ms-brand .brand-name { font-size: 14px; }
   .ms-brand .brand-sub { display: none; }
@@ -991,6 +995,12 @@ button.mini-stat:focus-visible { outline: 2px solid var(--focus-ring); outline-o
   .share-qr { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 14px; }
   .qr-box { width: 132px; height: 132px; padding: 5px; }
   .type-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* 触控屏返回链接补足 40px 点击高度，视觉位置基本不变 */
+  .back-link { min-height: 40px; padding: 8px 6px; margin: -8px 0 0 -6px; }
+  /* 触控屏输入字号统一 16px，避免 iOS 聚焦时自动放大 */
+  .input, .select, .textarea,
+  .result-toolbar .input, .result-toolbar .select,
+  .import-card .textarea { font-size: 16px; }
 }
 @media (max-width: 720px) {
   .mode-grid { grid-template-columns: 1fr; }

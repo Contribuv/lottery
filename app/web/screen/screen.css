@@ -20,6 +20,7 @@ body.screen {
   flex-wrap: wrap;
   padding: 16px 2px 14px;
 }
+.sc-brand { min-height: 40px; padding: 4px 2px; margin: -4px -2px; }
 .sc-brand .brand-name { font-size: 18px; letter-spacing: 0.4px; }
 .sc-brand-tag {
   padding: 2px 8px;

@@ -66,7 +66,8 @@ body.join {
   backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--line);
 }
-.join-top .brand-name { font-size: 15px; font-weight: 700; letter-spacing: 0.2px; }
+.join-top .brand-name { font-size: 15px; font-weight: 700; letter-spacing: 0.2px; white-space: nowrap; }
+.join-top .app-brand { flex: 0 0 auto; }
 .app-brand { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink); text-decoration: none; }
 .app-brand:hover { text-decoration: none; color: var(--ink); }
 .app-brand .app-logo {
@@ -104,6 +105,10 @@ body.join {
 .status-pill.st-settled { background: var(--gold-soft); border-color: var(--gold-light); color: var(--gold-text); }
 .status-pill.st-settled i { background: var(--gold); }
 .join-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
   border: 1px solid var(--line-2);
   min-height: 34px;
   cursor: pointer;
@@ -111,6 +116,8 @@ body.join {
   color: var(--ink-2);
   font-weight: 600;
   font-size: 11.5px;
+  line-height: 1;
+  white-space: nowrap;
   padding: 5px 12px;
   border-radius: 999px;
   transition: background-color var(--dur) ease, color var(--dur) ease, border-color var(--dur) ease;
@@ -269,7 +276,7 @@ body.join {
 .join-card-head h2 { font-size: 17px; font-weight: 700; line-height: 1.45; color: var(--ink); }
 .join-card-head .hint { margin-top: 3px; font-size: 12.5px; line-height: 1.6; }
 .join-card .field { margin-bottom: 13px; }
-.join-card .input { min-height: 44px; border-radius: 12px; font-size: 15px; padding: 10px 12px; }
+.join-card .input { min-height: 44px; border-radius: 12px; font-size: 16px; padding: 10px 12px; }
 .join-card .input-group .btn { min-height: 44px; border-radius: 12px; min-width: 106px; }
 .join-card .btn-block { margin-top: 4px; border-radius: 14px; min-height: 48px; font-size: 15.5px; font-weight: 700; box-shadow: 0 8px 18px var(--theme-glow); }
 .join-mode-tip {
@@ -588,7 +595,7 @@ body.join {
 .addr-card > .hint { margin-bottom: 12px; }
 .addr-card .form-error { margin-bottom: 10px; }
 .addr-form .field { margin-bottom: 12px; }
-.addr-form .input, .addr-form .textarea { border-radius: 12px; min-height: 42px; font-size: 15px; }
+.addr-form .input, .addr-form .textarea { border-radius: 12px; min-height: 42px; font-size: 16px; }
 .addr-form .textarea { min-height: 72px; }
 .addr-form .btn-theme.btn-block { border-radius: 14px; min-height: 46px; font-weight: 700; margin-top: 2px; }
 .addr-lines { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 4px; }
@@ -897,6 +904,10 @@ body.join {
   .app-shell::before, .app-shell::after { opacity: 1; }
   .join-top { padding-top: 16px; }
 }
+/* 窄屏顶栏优先保留品牌与活动码胶囊：状态已在活动主视觉重复展示，隐藏顶栏状态胶囊避免折行 */
+@media (max-width: 430px) {
+  .join-top .status-pill { display: none !important; }
+}
 @media (max-width: 380px) {
   .join-main { padding: 10px 11px 16px; }
   .join-code { padding: 4px 8px; font-size: 11px; }
@@ -918,7 +929,8 @@ body.join {
 
 /* ---------- PC 等鼠标精确指针设备：任意窗口宽度都取消手机外壳，改为通栏网页版式 ---------- */
 /* 960px 及以上为双栏；窄于 960px 为 720px 居中的单列网页，不再出现居中手机壳 */
-@media (hover: hover) and (pointer: fine), (min-width: 960px) {
+/* 矮横屏（手机/平板横置，高度 ≤560px）同样切换为网页版式，避免手机外壳最小高度超出视口且底部导航不可达 */
+@media (hover: hover) and (pointer: fine), (min-width: 960px), (max-height: 560px) and (orientation: landscape) {
   body.join {
     --ev-page-max: 720px;
     overflow-x: hidden;

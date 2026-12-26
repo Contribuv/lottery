@@ -3,7 +3,7 @@
 飞牛 fnOS 上的抽奖与活动运营工具，应用标识 `com.haozi.lottery`。后端只用 Node.js 内置模块和 SQLite，前端是原生 HTML / CSS / JS，没有 npm 依赖，装了 `nodejs_v22` 就能跑。
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.3-blue" alt="version">
+  <img src="https://img.shields.io/badge/version-1.0.4-blue" alt="version">
   <img src="https://img.shields.io/badge/Node.js-22-green" alt="nodejs">
   <img src="https://img.shields.io/badge/JavaScript-ES2022-yellow" alt="javascript">
   <img src="https://img.shields.io/badge/database-SQLite-003B57" alt="sqlite">
@@ -80,7 +80,7 @@ Get-ChildItem app\server,app\web -Recurse -Filter *.js | ForEach-Object { node -
 bash -n cmd/*
 ```
 
-源码和签名包发在 https://github.com/Contribuv/lottery（`main` 分支与 `v1.0.3` Release；`v1.0.2`、`v1.0.1` Release 保留历史包）。
+源码和签名包发在 https://github.com/Contribuv/lottery（`main` 分支与 `v1.0.4` Release；`v1.0.3`、`v1.0.2`、`v1.0.1` Release 保留历史包）。
 
 ## 本地开发
 
@@ -101,6 +101,18 @@ node ..\..\scripts\test-proxy.js
 
 
 ## 更新日志
+
+### v1.0.4（2026-12-26）
+
+- 总后台数据表：粘性首列改为实色背景，横向滚动时不再透出下一列文字造成叠字；移动端表格规则扩展到 980px 及以下，修复 768px 竖屏下中奖列表奖品列被挤压成竖排折字的问题；顶栏图标按钮、卡片「更多」链接、系统条链接与筛选胶囊补齐触控高度，筛选与工具栏输入控件统一 16px。
+- 活动后台：切换标签后激活项自动滚入可见范围；登录页链接、返回链接与次级栏链接补齐触控高度，筛选、工具栏与导入文本域输入统一 16px；导航抽屉品牌行补齐触控高度。
+- 参与页与结果页：窄屏顶栏品牌与活动码单行显示并隐藏重复状态胶囊；抽奖与地址表单输入统一 16px；矮横屏（高度 560px 及以下）自动切换通栏网页版式，页面可滚动，底部导航与结果页保存按钮可达。
+- 外观设置弹窗：320px 极窄屏下三段模式按钮紧凑排布，单行显示不折行。
+- 首页、活动大屏与共享样式：首页活动码输入框 16px、文字链接补齐触控高度；大屏品牌链接 40px；900px 及以下输入控件统一 16px。
+- 版本号升级至 1.0.4；`v1.0.3` 及更早 Release 与历史包保留不变。
+
+<details>
+<summary><b>历史日志（点击展开）</b></summary>
 
 ### v1.0.3（2026-12-24）
 
@@ -128,9 +140,6 @@ node ..\..\scripts\test-proxy.js
 - 活动开始/结束时间可选范围改为从应用安装时间起最长 100 年；日期时间面板加宽至 304px，纵向显示起止范围与快捷操作，超出范围时拒绝保存。
 - 活动后台新增「中奖与发货」标签，仅查看与导出本活动中奖记录（按已发放/待发放/待补全筛选）；总后台「中奖与收货」明确为全局发货台，并在使用说明中说明两套后台分工。
 - 参与页仅触屏窄屏使用全屏 App 模式；PC 任意窗口宽度改为通栏网页版式（无手机外壳与底部导航，窄于 960px 为 720px 居中单列，960px 及以上为双栏与吸顶右栏，网页模式默认展开抽屉、悬停仅高亮箭头按钮），顶栏品牌改用应用图标；取消内置反向代理后不再下发或保存历史自动生成的旧代理地址。
-
-<details>
-<summary><b>历史日志（点击展开）</b></summary>
 
 ### v1.0.0 界面与移动端修正（2026-12-23）
 

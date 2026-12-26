@@ -1465,6 +1465,25 @@ body.admin .spinner { border-color: var(--line-2); border-top-color: var(--brand
     padding-bottom: 0;
   }
   body.admin .ad-topbar-right > .btn { padding-left: 12px; padding-right: 12px; font-size: 13.5px; }
+  /* 顶栏图标按钮补描边与卡片底：避免移动端无边框图标悬空，与活动后台顶栏风格一致 */
+  body.admin .ad-topbar .ad-nav-toggle.btn,
+  body.admin .ad-topbar-right > .btn.ad-topbar-btn {
+    border: 1px solid var(--control-line);
+    background: var(--card);
+    color: var(--ink-2);
+  }
+  body.admin .ad-topbar .ad-nav-toggle.btn:hover,
+  body.admin .ad-topbar-right > .btn.ad-topbar-btn:hover { background: var(--soft-bg); border-color: var(--line-hover); color: var(--ink); }
+  body.admin .ad-topbar .ad-nav-toggle.btn:active,
+  body.admin .ad-topbar-right > .btn.ad-topbar-btn:active { background: var(--line-soft); border-color: var(--line-2); }
+  /* 触控屏输入字号统一 16px，避免 iOS 聚焦时自动放大 */
+  body.admin .input, body.admin .select, body.admin .textarea { font-size: 16px; }
+  /* 触控屏可点目标补足高度：卡片更多链接、系统条链接与桌面 28px 小按钮 */
+  .ov-more { display: inline-flex; align-items: center; min-height: 40px; padding: 0 6px; margin: -10px -6px -10px 0; }
+  .sys-strip a { display: inline-flex; align-items: center; min-height: 36px; padding: 4px 0; }
+  body.admin .btn-sm { min-height: 36px; padding: 6px 10px; }
+  /* 平板上筛选胶囊补足 40px 触控高度，复选框整块可点 */
+  .check-pill { min-height: 40px; padding: 6px 12px; font-size: 13.5px; }
   .ad-view { padding: 16px 16px 44px; }
   .ov-grid { grid-template-columns: 1fr; }
   .evd-share { grid-template-columns: 1fr; }
@@ -1473,6 +1492,44 @@ body.admin .spinner { border-color: var(--line-2); border-top-color: var(--brand
   .https-grid2 { grid-template-columns: minmax(0, 1fr); }
   .filter-tip { margin-left: 0; flex-basis: 100%; }
   .evd-info { grid-template-columns: 1fr; }
+  /* 平板与移动端数据表：保留可读列宽并在容器内横向滑动，首列固定便于对照（768 平板竖屏同样生效，避免奖品等列被挤成竖排折字） */
+  .table-wrap > .table.tbl-merchants { min-width: 760px; }
+  .table-wrap > .table.tbl-events { min-width: 920px; }
+  .table-wrap > .table.tbl-winners { min-width: 1080px; }
+  .tbl-merchants th:first-child, .tbl-merchants td:first-child,
+  .tbl-events th:first-child, .tbl-events td:first-child,
+  .tbl-winners th:first-child, .tbl-winners td:first-child {
+    position: sticky; left: 0; z-index: 1;
+    box-shadow: 1px 0 0 var(--line);
+  }
+  /* 粘性首列会被管理员 1303/1312 行的通用规则（表头透明、行悬停半透明）盖掉，
+     这里用更高特异性写实色底，避免横向滚动后下一列文字从首列底下透出来叠字 */
+  body.admin .table-wrap > .table.tbl-merchants th:first-child,
+  body.admin .table-wrap > .table.tbl-events th:first-child,
+  body.admin .table-wrap > .table.tbl-winners th:first-child {
+    z-index: 2;
+    background: var(--card);
+  }
+  body.admin .table-wrap > .table.tbl-merchants tbody td:first-child,
+  body.admin .table-wrap > .table.tbl-events tbody td:first-child,
+  body.admin .table-wrap > .table.tbl-winners tbody td:first-child {
+    background: var(--card);
+  }
+  body.admin .table-wrap > .table.tbl-merchants tbody tr:hover td:first-child,
+  body.admin .table-wrap > .table.tbl-events tbody tr:hover td:first-child,
+  body.admin .table-wrap > .table.tbl-winners tbody tr:hover td:first-child,
+  body.admin .table-wrap > .table.tbl-merchants tbody tr:focus-within td:first-child,
+  body.admin .table-wrap > .table.tbl-events tbody tr:focus-within td:first-child,
+  body.admin .table-wrap > .table.tbl-winners tbody tr:focus-within td:first-child {
+    background: var(--card-2);
+  }
+  .tbl-merchants th:nth-child(1), .tbl-merchants td:nth-child(1) { min-width: 170px; }
+  .tbl-events th:nth-child(1), .tbl-events td:nth-child(1) { min-width: 220px; }
+  .tbl-events th:nth-child(2), .tbl-events td:nth-child(2) { min-width: 124px; }
+  .tbl-winners th:nth-child(1), .tbl-winners td:nth-child(1) { min-width: 112px; }
+  .tbl-winners th:nth-child(2), .tbl-winners td:nth-child(2) { min-width: 160px; }
+  .tbl-winners th:nth-child(3), .tbl-winners td:nth-child(3) { min-width: 190px; }
+  .tbl-winners th:nth-child(6), .tbl-winners td:nth-child(6) { min-width: 240px; }
 }
 @media (max-width: 720px) {
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -1504,29 +1561,6 @@ body.admin .spinner { border-color: var(--line-2); border-top-color: var(--brand
   .filter-card .filter-row:not(.filter-checks) > .btn { min-height: 42px; }
   .filter-checks > .btn { min-height: 40px; }
   .check-pill { min-height: 40px; padding: 6px 12px; font-size: 13.5px; }
-  /* 移动端数据表：保留可读列宽并在容器内横向滑动，首列固定便于对照 */
-  .table-wrap > .table.tbl-merchants { min-width: 760px; }
-  .table-wrap > .table.tbl-events { min-width: 920px; }
-  .table-wrap > .table.tbl-winners { min-width: 1080px; }
-  .tbl-merchants th:first-child, .tbl-merchants td:first-child,
-  .tbl-events th:first-child, .tbl-events td:first-child,
-  .tbl-winners th:first-child, .tbl-winners td:first-child {
-    position: sticky; left: 0; z-index: 1;
-    box-shadow: 1px 0 0 var(--line);
-  }
-  .tbl-merchants td:first-child, .tbl-events td:first-child, .tbl-winners td:first-child { background: var(--card); }
-  .tbl-merchants tbody tr:hover td:first-child, .tbl-events tbody tr:hover td:first-child, .tbl-winners tbody tr:hover td:first-child,
-  .tbl-merchants tbody tr:focus-within td:first-child, .tbl-events tbody tr:focus-within td:first-child, .tbl-winners tbody tr:focus-within td:first-child {
-    background: var(--card-2);
-  }
-  .tbl-merchants th:first-child, .tbl-events th:first-child, .tbl-winners th:first-child { z-index: 2; background: var(--card-2); }
-  .tbl-merchants th:nth-child(1), .tbl-merchants td:nth-child(1) { min-width: 170px; }
-  .tbl-events th:nth-child(1), .tbl-events td:nth-child(1) { min-width: 220px; }
-  .tbl-events th:nth-child(2), .tbl-events td:nth-child(2) { min-width: 124px; }
-  .tbl-winners th:nth-child(1), .tbl-winners td:nth-child(1) { min-width: 112px; }
-  .tbl-winners th:nth-child(2), .tbl-winners td:nth-child(2) { min-width: 160px; }
-  .tbl-winners th:nth-child(3), .tbl-winners td:nth-child(3) { min-width: 190px; }
-  .tbl-winners th:nth-child(6), .tbl-winners td:nth-child(6) { min-width: 240px; }
 }
 @media (max-width: 520px) {
   .ad-side { padding: 8px 8px calc(14px + env(safe-area-inset-bottom)); }
@@ -1534,6 +1568,10 @@ body.admin .spinner { border-color: var(--line-2); border-top-color: var(--brand
   .ad-brand .brand-name { font-size: 14px; }
   .ad-nav a { padding: 8px 10px; min-height: 42px; font-size: 14px; }
   .ad-topbar { padding: 0 12px; }
+  /* 概览操作按钮两列等宽排布，奇数个时最后一个占满整行，避免落单靠左 */
+  .ad-hero-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  .ad-hero-actions > .btn { width: 100%; }
+  .ad-hero-actions > .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
   body.admin .ad-topbar-right > .btn,
   body.admin .ad-topbar-right > .btn-icon { width: 40px; height: 40px; min-height: 40px; padding: 0; flex: 0 0 auto; border-radius: 8px; }
   .ad-topbar-right .btn-label { display: none; }
