@@ -5,6 +5,7 @@
   const P = '/app/com-haozi-lottery';
   const WECHAT_ID = 'HaoGG0824';
   const WELCOME_KEY = 'niu_admin_welcome_v1';
+  const ONBOARD_KEY = 'niu_admin_onboard_v1';
   const U = window.NiuUI;
   const {
     esc, el, qs, qsa, toast, openModal, confirmDialog, alertDialog, setBusy, download,
@@ -325,7 +326,7 @@
       else if (m.name === 'winners') await renderWinners(view, seq, route.q);
       else if (m.name === 'https') await renderProxy(view, seq);
       else if (m.name === 'settings') await renderSettings(view, seq);
-      else if (m.name === 'guide') renderGuide(view, seq);
+      else if (m.name === 'guide') await renderGuide(view, seq);
       else if (m.name === 'feedback') renderFeedback(view, seq);
       else {
         setPageTitle('页面不存在');
@@ -363,6 +364,153 @@
         if (main) main.scrollTop = y;
       } catch (_) {}
     }).catch(() => {});
+  }
+
+  // ---------- 三步上手引导 ----------
+  function onboardState() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(ONBOARD_KEY) || 'null');
+      if (raw && typeof raw === 'object') {
+        return { hidden: !!raw.hidden, autoCollapsed: !!raw.autoCollapsed };
+      }
+    } catch (_) {}
+    return { hidden: false, autoCollapsed: false };
+  }
+
+  function saveOnboardState(patch) {
+    const next = Object.assign(onboardState(), patch || {});
+    try { localStorage.setItem(ONBOARD_KEY, JSON.stringify(next)); } catch (_) {}
+    return next;
+  }
+
+  // 三步清单与真实数据联动：有启用的负责人、已创建活动、已产生中奖记录
+  function onboardModel(stats) {
+    const st = stats || {};
+    const hasOwner = n(st.active_merchants) > 0;
+    const hasEvent = n(st.events) > 0;
+    const hasWinner = n(st.winners) > 0;
+    const mUrl = publicBase() + '/m/';
+    return [
+      {
+        key: 'owner',
+        title: '新增活动负责人',
+        desc: '在「用户管理」创建账号和初始密码，负责人用它登录活动后台。',
+        descHtml: '在「用户管理」创建账号和初始密码，负责人用它登录活动后台（<span class="mono">/m/</span>）。',
+        done: hasOwner,
+        action: {
+          label: hasOwner ? '管理用户' : '新增用户',
+          href: hasOwner ? '#/merchants' : '#/merchants?new=1',
+          icon: hasOwner ? 'users' : 'plus',
+        },
+      },
+      {
+        key: 'event',
+        title: '打开活动后台创建活动',
+        desc: '用负责人账号登录活动后台，新建活动并配置玩法、奖品与库存。',
+        done: hasEvent,
+        action: { label: '打开活动后台', href: mUrl, external: true, icon: 'external' },
+      },
+      {
+        key: 'share',
+        title: '分享参与链接并登记中奖',
+        desc: '在活动详情复制参与链接或二维码发给参与者；中奖后在「中奖与收货」登记发货或线下发放。',
+        done: hasWinner,
+        action: hasEvent
+          ? { label: '查看活动总览', href: '#/events', icon: 'calendar' }
+          : { label: '先创建活动', disabled: true, icon: 'calendar' },
+        extra: hasWinner ? { label: '中奖与收货', href: '#/winners', icon: 'truck' } : null,
+      },
+    ];
+  }
+
+  // 数据全部就绪后只自动收起一次；用户点「重看引导」后不再自动收起
+  function autoCollapseOnboard(model) {
+    if (!model.every((s) => s.done)) return;
+    const state = onboardState();
+    if (state.autoCollapsed) return;
+    saveOnboardState({ hidden: true, autoCollapsed: true });
+  }
+
+  function onboardCollapsedHtml(model) {
+    const total = model.length;
+    const doneCount = model.filter((s) => s.done).length;
+    const allDone = doneCount === total;
+    return `<div class="card onboard-collapsed" id="onboard">
+      <span class="onboard-collapsed-ico${allDone ? ' ok' : ''}">${U.icon(allDone ? 'check' : 'book', 14)}</span>
+      <span class="onboard-collapsed-text"><b>${allDone ? '三步上手已完成' : '三步上手引导已收起'}</b><span>已完成 ${doneCount} / ${total}</span></span>
+      <span class="onboard-collapsed-actions">
+        <a class="btn btn-ghost btn-sm" href="#/guide">${U.icon('book', 13)}使用说明</a>
+        <button class="btn btn-soft btn-sm" type="button" data-onboard="expand">${U.icon('refresh', 13)}重看引导</button>
+      </span>
+    </div>`;
+  }
+
+  function onboardCardHtml(model, opts) {
+    const o = opts || {};
+    const total = model.length;
+    const doneCount = model.filter((s) => s.done).length;
+    const allDone = doneCount === total;
+    const pct = Math.round((doneCount / total) * 100);
+    const firstUndone = model.findIndex((s) => !s.done);
+    const stepsHtml = model.map((s, i) => {
+      const cls = s.done ? 'done' : (i === firstUndone ? 'current' : 'todo');
+      const mark = s.done ? U.icon('check', 14) : String(i + 1);
+      let act = '';
+      if (s.action) {
+        if (s.action.disabled) {
+          act += `<button class="btn btn-ghost btn-sm" type="button" disabled title="先完成上一步">${U.icon(s.action.icon || 'calendar', 13)}${esc(s.action.label)}</button>`;
+        } else {
+          const btnCls = cls === 'current' ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm';
+          const ext = s.action.external ? ' target="_blank" rel="noopener"' : '';
+          act += `<a class="${btnCls}" href="${esc(s.action.href)}"${ext}>${U.icon(s.action.icon || 'chevronRight', 13)}${esc(s.action.label)}</a>`;
+        }
+      }
+      if (s.extra) {
+        act += `<a class="btn btn-ghost btn-sm" href="${esc(s.extra.href)}">${U.icon(s.extra.icon || 'truck', 13)}${esc(s.extra.label)}</a>`;
+      }
+      return `<li class="onboard-step ${cls}">
+        <span class="onboard-mark" aria-hidden="true">${mark}</span>
+        <div class="onboard-text">
+          <div class="onboard-step-title">${esc(s.title)}${s.done ? '<span class="onboard-done-tag">已完成</span>' : ''}</div>
+          <p class="onboard-desc">${s.descHtml || esc(s.desc || '')}</p>
+        </div>
+        <div class="onboard-act">${act}</div>
+      </li>`;
+    }).join('');
+    const tools = [];
+    if (o.showGuideLink) tools.push(`<a class="btn btn-ghost btn-sm" href="#/guide">${U.icon('book', 13)}完整说明</a>`);
+    if (o.collapsible) tools.push(`<button class="btn btn-ghost btn-sm" type="button" data-onboard="collapse">${U.icon('close', 13)}收起</button>`);
+    const subText = allDone
+      ? (o.collapsible ? '全部步骤已完成，可收起引导，或在「使用说明」中随时重看。' : '全部步骤已完成，下面是完整的操作顺序，可随时回来对照。')
+      : `按顺序做一遍就能跑通一场活动，已完成 ${doneCount} / ${total}。`;
+    return `<section class="card onboard-card" id="onboard" aria-label="三步上手引导">
+      <div class="onboard-head">
+        <div class="onboard-head-main">
+          <div class="card-title">${U.icon('book', 15)}三步上手</div>
+          <div class="card-sub">${esc(subText)}</div>
+        </div>
+        <div class="onboard-tools">${tools.join('')}</div>
+      </div>
+      <div class="onboard-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${doneCount}" aria-label="上手进度"><span style="width:${pct}%"></span></div>
+      <ol class="onboard-steps">${stepsHtml}</ol>
+    </section>`;
+  }
+
+  function bindOnboard(root, model, onChange) {
+    if (!root) return;
+    root.addEventListener('click', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('[data-onboard]') : null;
+      if (!btn) return;
+      const act = btn.getAttribute('data-onboard');
+      if (act === 'collapse') {
+        saveOnboardState({ hidden: true });
+        if (typeof onChange === 'function') onChange();
+      } else if (act === 'expand') {
+        const state = onboardState();
+        saveOnboardState({ hidden: false, autoCollapsed: state.autoCollapsed || model.every((s) => s.done) });
+        if (typeof onChange === 'function') onChange();
+      }
+    });
   }
 
   // ---------- 概览 ----------
@@ -423,6 +571,12 @@
     </div>`;
     const sysNotice = '';
 
+    const onboard = onboardModel(st);
+    autoCollapseOnboard(onboard);
+    const onboardHtml = onboardState().hidden
+      ? onboardCollapsedHtml(onboard)
+      : onboardCardHtml(onboard, { collapsible: true, showGuideLink: true });
+
     const evHtml = recentEvents.length ? recentEvents.map((ev) => {
       const s2 = ev.stats || {};
       return `<div class="recent-item" data-ev-id="${ev.id}" role="button" tabindex="0" aria-label="查看活动：${esc(ev.title)}">
@@ -465,10 +619,12 @@
         </div>
         <div class="ad-hero-actions">
           <a class="btn btn-primary" href="#/merchants?new=1">${U.icon('plus', 14)}新增用户</a>
+          <a class="btn btn-ghost" href="#/guide">${U.icon('book', 14)}使用说明</a>
           <a class="btn btn-ghost" href="#/events">活动总览</a>
           <a class="btn btn-ghost" href="#/winners">中奖与收货</a>
         </div>
       </div>
+      ${onboardHtml}
       <div class="stat-grid">${statHtml}</div>
       ${sysStrip}${sysNotice}
       <div class="ov-grid">
@@ -488,6 +644,9 @@
         </section>
       </div>
     `;
+
+    const onboardEl = qs('#onboard', view);
+    bindOnboard(onboardEl, onboard, () => { if (seq === S.seq) rerenderKeepScroll(); });
 
     const evBox = qs('#ov-events', view);
     if (evBox) {
@@ -2587,9 +2746,9 @@
           <span class="welcome-mark">${U.icon('gift', 26)}</span>
           <div class="welcome-hero-text">
             <h3>欢迎使用「抽奖活动」</h3>
-            <p>用户、活动、中奖收货与反向代理设置，都在这一个后台里。</p>
+            <p>按「三步上手」走一遍就能跑通一场活动，用户、活动、中奖收货与反向代理设置都在这一个后台里。</p>
           </div>
-          <span class="badge badge-theme">v${esc((S.meta && S.meta.version) || '1.0.4')}</span>
+          <span class="badge badge-theme">v${esc((S.meta && S.meta.version) || '1.0.5')}</span>
         </div>
         <div class="welcome-list">
           <div class="welcome-item">
@@ -2613,8 +2772,10 @@
           <button class="btn btn-primary btn-sm" type="button" data-copy="${esc(WECHAT_ID)}" data-copy-msg="微信号已复制，去微信搜一搜吧">${U.icon('copy', 13)}复制微信号</button>
         </div>
         <div class="welcome-foot">
-          <a class="btn btn-soft" href="#/guide">${U.icon('book', 14)}使用说明</a>
-          <a class="btn btn-primary" href="#/feedback">${U.icon('send', 14)}去反馈建议</a>
+          <a class="btn btn-ghost" href="#/feedback">${U.icon('send', 14)}反馈建议</a>
+          <a class="btn btn-ghost" href="#/guide">${U.icon('book', 14)}完整说明</a>
+          <button class="btn btn-ghost" type="button" data-welcome-close>稍后再说</button>
+          <a class="btn btn-primary" href="#/overview" data-onboard-start>${U.icon('check', 14)}开始三步上手</a>
         </div>
       </div>`;
     body.addEventListener('click', (e) => { onClickCopy(e); });
@@ -2622,11 +2783,24 @@
       title: '初次见面 · 一点说明',
       size: 'wide',
       body,
-      actions: [{ text: '我知道了', kind: 'ghost' }],
       onClose: () => markWelcomeSeen(),
     });
+    qsa('[data-welcome-close]', body).forEach((btn) => {
+      btn.addEventListener('click', () => { markWelcomeSeen(); if (ref && ref.close) ref.close(); });
+    });
     qsa('a[href^="#/"]', body).forEach((a) => {
-      a.addEventListener('click', () => { markWelcomeSeen(); if (ref && ref.close) ref.close(); });
+      a.addEventListener('click', () => {
+        markWelcomeSeen();
+        if (a.hasAttribute('data-onboard-start')) {
+          const state = onboardState();
+          saveOnboardState({ hidden: false, autoCollapsed: state.autoCollapsed });
+          const route = parseRoute();
+          if (route.path === '/' || route.path === '/overview') {
+            setTimeout(() => { if (S.me) render(); }, 0);
+          }
+        }
+        if (ref && ref.close) ref.close();
+      });
     });
   }
 
@@ -2637,13 +2811,23 @@
   }
 
   // ---------- 使用说明 ----------
-  function renderGuide(view, seq) {
+  async function renderGuide(view, seq) {
     setPageTitle('使用说明');
+    let stats = null;
+    try {
+      const ov = await api('GET', '/api/admin/overview');
+      stats = (ov && ov.stats) || {};
+    } catch (err) {
+      if (seq !== S.seq) return;
+      if (err && (err.status === 401 || err.status === 403)) throw err;
+    }
+    if (seq !== S.seq) return;
+    const onboardHtml = stats ? onboardCardHtml(onboardModel(stats), {}) : '';
     const m = S.meta || {};
     const mainPort = Number(m.http_port) || 16689;
     const defaultPort = Number(m.proxy_port_default) || 16688;
     const gatewayPrefix = P;
-    const version = m.version || '1.0.4';
+    const version = m.version || '1.0.5';
     const nginxConf = [
       'server {',
       '    listen 443 ssl;',
@@ -2674,6 +2858,7 @@
         </div>
       </div>
       <div class="guide-stack">
+        ${onboardHtml}
         <section class="card guide-card">
           <div class="card-head">
             <div><div class="card-title">这个项目是干嘛的</div><div class="card-sub">面向飞牛 fnOS 的抽奖与活动运营工具 · 当前版本 v${esc(version)}</div></div>
@@ -2813,7 +2998,7 @@
     const m = S.meta || {};
     const gatewayPrefix = P;
     const info = [
-      `应用版本：v${m.version || '1.0.4'}（当前版本）`,
+      `应用版本：v${m.version || '1.0.5'}（当前版本）`,
       `运行模式：${m.is_fnos ? '飞牛 fnOS' : '独立运行 / 开发环境'}`,
       `主服务端口：${m.http_port || '—'}`,
       `网关前缀：${gatewayPrefix}`,

@@ -516,6 +516,36 @@
     ));
   }
 
+  // 工作台无活动时的轻量新手引导：把「创建活动、配奖品、开始并分享」串成可照着做的顺序
+  function merchantOnboardCard() {
+    const steps = [
+      ['创建活动', '点击「创建活动」，填写活动名称，选择玩法、参与方式和活动时间。'],
+      ['配置奖品', '创建后会自动进入奖品设置，添加奖品名称、库存与中奖概率。'],
+      ['开始并分享', '开始活动后，在活动详情复制参与链接或二维码发给参与者。'],
+    ];
+    return el('div', { class: 'card ms-onboard' },
+      el('div', { class: 'ms-onboard-head' },
+        el('div', {},
+          el('div', { class: 'card-title' }, '三步创建你的第一场活动'),
+          el('div', { class: 'card-sub' }, '按顺序操作，几分钟就能开始抽奖。')
+        ),
+        el('span', { class: 'badge badge-theme' }, '新手引导')
+      ),
+      el('ol', { class: 'ms-onboard-steps' },
+        steps.map(([title, desc], i) => el('li', { class: 'ms-onboard-step' },
+          el('span', { class: 'ms-onboard-mark', 'aria-hidden': 'true' }, String(i + 1)),
+          el('div', { class: 'ms-onboard-text' },
+            el('div', { class: 'ms-onboard-title' }, title),
+            el('p', { class: 'ms-onboard-desc' }, desc)
+          )
+        ))
+      ),
+      el('div', { class: 'ms-onboard-foot' },
+        el('a', { class: 'btn btn-primary', href: '#/events/new', html: icon('plus', 14) + '创建第一个活动' })
+      )
+    );
+  }
+
   function errorBox(message, retry) {
     return el('div', { class: 'card' }, el('div', { class: 'empty' },
       el('span', { class: 'empty-icon', html: icon('alert', 18) }),
@@ -592,8 +622,7 @@
       events.length ? el('a', { href: '#/events' }, '全部活动') : null
     ));
     if (!events.length) {
-      view.appendChild(emptyBox('calendar', '还没有活动', '创建第一个抽奖活动，配置奖品后即可分享参与链接。',
-        el('a', { class: 'btn btn-primary', href: '#/events/new', html: icon('plus', 14) + '创建第一个活动' })));
+      view.appendChild(merchantOnboardCard());
     } else {
       const evGrid = el('div', { class: 'ev-grid' });
       events.forEach((ev) => evGrid.appendChild(makeEventCard(ev)));

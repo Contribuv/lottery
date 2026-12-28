@@ -337,6 +337,20 @@ body.merchant { background: var(--bg); }
 .sec-bar a { display: inline-flex; align-items: center; min-height: 40px; padding: 9px 6px; margin: -9px -6px -9px 0; font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .sec-bar a:hover { color: var(--brand-deep); }
 
+/* ---------- 新手引导 ---------- */
+.ms-onboard { padding: 0; overflow: hidden; }
+.ms-onboard-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 16px 18px 10px; }
+.ms-onboard-head .card-title { font-size: 15px; font-weight: 600; color: var(--ink); }
+.ms-onboard-head .card-sub { margin-top: 3px; font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+.ms-onboard-steps { list-style: none; margin: 0; padding: 4px 18px; display: grid; }
+.ms-onboard-step { display: flex; align-items: flex-start; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line-soft); min-width: 0; }
+.ms-onboard-step:last-child { border-bottom: 0; }
+.ms-onboard-mark { flex: 0 0 auto; width: 24px; height: 24px; margin-top: 1px; display: grid; place-items: center; border-radius: 50%; background: var(--brand-soft); color: var(--brand-deep); font-size: 12px; font-weight: 600; line-height: 1; }
+.ms-onboard-text { flex: 1 1 auto; min-width: 0; }
+.ms-onboard-title { font-size: 13.5px; font-weight: 600; color: var(--ink); line-height: 1.5; }
+.ms-onboard-desc { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.65; overflow-wrap: anywhere; }
+.ms-onboard-foot { display: flex; gap: 8px; flex-wrap: wrap; padding: 6px 18px 18px; }
+
 /* ---------- 活动卡片 ---------- */
 /* 主题令牌由 shared/base.css 的 [data-theme] 属性选择器提供，卡片自身不再覆盖 */
 .ev-grid {
@@ -1010,6 +1024,9 @@ button.mini-stat:focus-visible { outline: 2px solid var(--focus-ring); outline-o
   .mini-stats > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .stat-card .stat-num { font-size: 22px; }
   .ms-hero { padding: 16px 14px; }
+  .ms-onboard-head { padding: 14px 14px 8px; }
+  .ms-onboard-steps { padding: 4px 14px; }
+  .ms-onboard-foot { padding: 6px 14px 16px; }
   .prize-item { flex-wrap: wrap; }
   .p-actions { width: 100%; justify-content: flex-end; }
   .prize-form .icon-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
@@ -1059,4 +1076,5 @@ button.mini-stat:focus-visible { outline: 2px solid var(--focus-ring); outline-o
   .ms-topbar-right > .btn,
   .ms-topbar-right > .btn-icon { width: 34px; height: 34px; min-height: 34px; padding: 0; flex: 0 0 auto; }
   .ms-topbar-right .btn-label { display: none; }
+  .ms-onboard-foot .btn { width: 100%; }
 }

@@ -488,6 +488,44 @@ body.admin .ad-topbar-right > .btn-icon { width: 36px; height: 36px; min-height:
 .ad-hero p { font-size: 13.5px; color: var(--muted); margin-top: 4px; line-height: 1.6; }
 .ad-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
+/* 三步上手引导：概览顶部与使用说明首屏共用 */
+.onboard-card { padding: 0; margin-bottom: 12px; overflow: hidden; }
+.guide-stack > .onboard-card { margin-bottom: 0; }
+.onboard-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; padding: 16px 20px 12px; }
+.onboard-head-main { min-width: 0; flex: 1 1 280px; }
+.onboard-head .card-title { font-size: 15px; font-weight: 600; color: var(--ink); gap: 6px; }
+.onboard-head .card-title svg { flex: 0 0 auto; color: var(--brand); }
+.onboard-head .card-sub { margin-top: 2px; font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+.onboard-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 0 0 auto; }
+.onboard-progress { height: 4px; margin: 0 20px; border-radius: 999px; background: var(--soft-bg); overflow: hidden; }
+.onboard-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--brand); transition: width var(--dur) var(--ease); }
+.onboard-steps { list-style: none; margin: 0; padding: 8px 20px 14px; display: grid; }
+.onboard-step { display: flex; align-items: flex-start; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line-soft); min-width: 0; }
+.onboard-step:last-child { border-bottom: 0; padding-bottom: 2px; }
+.onboard-mark {
+  flex: 0 0 auto; width: 24px; height: 24px; margin-top: 1px;
+  display: grid; place-items: center; border-radius: 50%;
+  background: var(--soft-bg); color: var(--ink-3);
+  border: 1px solid var(--line);
+  font-size: 12px; font-weight: 600; line-height: 1;
+}
+.onboard-step.current .onboard-mark { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); box-shadow: 0 0 0 3px var(--brand-soft); }
+.onboard-step.done .onboard-mark { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok); }
+.onboard-text { flex: 1 1 auto; min-width: 0; }
+.onboard-step-title { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13.5px; font-weight: 600; color: var(--ink); line-height: 1.5; }
+.onboard-step.done .onboard-step-title { color: var(--ink-2); }
+.onboard-done-tag { padding: 1px 7px; border-radius: 999px; background: var(--ok-bg); color: var(--ok); font-size: 11px; font-weight: 500; line-height: 1.5; }
+.onboard-desc { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.65; overflow-wrap: anywhere; }
+.onboard-desc .mono { font-size: 12px; color: var(--ink-2); }
+.onboard-act { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 2px; }
+.onboard-collapsed { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 12px; }
+.onboard-collapsed-ico { flex: 0 0 auto; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--soft-bg); color: var(--ink-3); border: 1px solid var(--line); }
+.onboard-collapsed-ico.ok { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok); }
+.onboard-collapsed-text { flex: 1 1 180px; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; font-size: 13px; color: var(--ink-2); line-height: 1.5; }
+.onboard-collapsed-text b { font-weight: 600; color: var(--ink); }
+.onboard-collapsed-text span { font-size: 12px; color: var(--muted); }
+.onboard-collapsed-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -910,7 +948,7 @@ a.stat-card:active { border-color: var(--brand); background: var(--brand-soft); 
 
 .callout {
   border-left: 3px solid var(--brand);
-  border-radius: 0 8px 8px 0;
+  border-radius: var(--radius);
   background: var(--soft-bg);
   padding: 10px 13px;
   color: var(--ink-2);
@@ -1103,7 +1141,7 @@ a.stat-card:active { border-color: var(--brand); background: var(--brand-soft); 
 }
 .welcome-copy > span { font-size: 12px; color: var(--muted); }
 .welcome-copy > code { font-size: 15px; font-weight: 600; color: var(--ink); flex: 1 1 auto; }
-.welcome-foot { display: flex; gap: 8px; justify-content: flex-end; padding-top: 2px; }
+.welcome-foot { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; padding-top: 2px; }
 .welcome-foot .btn { text-decoration: none; }
 
 /* ---------- 弹窗毛玻璃背景（排除左侧导航 tab 栏） ---------- */
@@ -1537,6 +1575,13 @@ body.admin .spinner { border-color: var(--line-2); border-top-color: var(--brand
   .ad-hero { align-items: flex-start; }
   .ad-hero h2 { font-size: 18px; }
   .kv-grid { grid-template-columns: 1fr; }
+  .onboard-head { padding: 14px 14px 10px; }
+  .onboard-progress { margin: 0 14px; }
+  .onboard-steps { padding: 6px 14px 12px; }
+  .onboard-step { flex-wrap: wrap; gap: 8px 10px; }
+  .onboard-text { flex-basis: calc(100% - 36px); }
+  .onboard-act { width: 100%; padding-left: 34px; }
+  .onboard-act .btn { flex: 1 1 auto; justify-content: center; }
   .evd-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .set-card { padding: 16px 14px; }
   .set-card .card-head { gap: 8px; }
@@ -1600,6 +1645,9 @@ body.admin .spinner { border-color: var(--line-2); border-top-color: var(--brand
   .cert-option { padding: 10px 11px; }
   .code-block pre { font-size: 11.5px; }
   .https-card > .card-head { padding: 11px 14px; }
+  .onboard-collapsed { padding: 10px 12px; gap: 8px; }
+  .onboard-collapsed-actions { width: 100%; margin-left: 0; }
+  .onboard-collapsed-actions .btn { flex: 1 1 auto; justify-content: center; }
 }
 
 /* 首访浮窗移动端：收紧间距与字号，避免窄屏拥挤或横向溢出 */
